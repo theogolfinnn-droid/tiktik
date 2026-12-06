@@ -1723,3 +1723,163 @@ a.icon-btn {
   text-decoration: none;
   color: inherit;
 }
+
+.balance-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.balance-card.plus {
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+}
+.balance-card.minus {
+  background: linear-gradient(135deg, var(--warn-soft), var(--surface));
+}
+.balance-people {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.balance-arrow {
+  color: var(--text-3);
+  font-weight: 700;
+}
+.balance-label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.balance-amount {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.balance-card.plus .balance-amount {
+  color: var(--good);
+}
+.balance-card.minus .balance-amount {
+  color: var(--warn);
+}
+.debt-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quick-add .amount-input {
+  width: 82px;
+  flex: 0 0 82px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+}
+.debt-amount {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.debt-amount.plus {
+  color: var(--good);
+}
+.debt-amount.minus {
+  color: var(--warn);
+}
+.week-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.week-label {
+  font-weight: 700;
+  font-size: 16px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.day-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.day-card.today {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.day-card.past {
+  opacity: 0.55;
+}
+.day-name {
+  width: 78px;
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.day-card.today .day-name {
+  color: var(--accent-strong);
+}
+.slots {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  min-width: 0;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  color: var(--text-3);
+  font-size: 13.5px;
+  text-align: left;
+  min-width: 0;
+}
+.slot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slot svg {
+  flex-shrink: 0;
+}
+.slot.filled {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.slot.filled svg {
+  color: var(--accent);
+}
+.pick-list {
+  margin-top: 10px;
+}
+.row.clickable {
+  cursor: pointer;
+}
+.row.selected {
+  background: var(--accent-soft);
+}
+.clear-meal {
+  margin-top: 12px;
+}

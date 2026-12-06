@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity as ActivityIcon, ClipboardList, Home, ShoppingCart, Sparkles, Star, Store, Tag, User, Zap } from 'lucide-react';
+import { Activity as ActivityIcon, BookOpen, HandCoins, ClipboardList, Home, ShoppingCart, Sparkles, Star, Store, Tag, User, Zap } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar, Empty, SelectFilter } from '../components/ui';
 import { formatTime, inRange, periodRange, toJsDate } from '../lib/dates';
@@ -12,14 +12,15 @@ const ACTIONS = [
   { id: 'purchased', label: 'Purchased' },
   { id: 'completed', label: 'Completed' },
   { id: 'did', label: 'Done together' },
+  { id: 'settled', label: 'Settled' },
   { id: 'restored', label: 'Restored' },
   { id: 'renamed', label: 'Renamed' },
   { id: 'deleted', label: 'Deleted' },
   { id: 'joined', label: 'Joined' },
 ];
 
-const TYPE_ICON = { item: ShoppingCart, chore: ClipboardList, store: Store, household: Home, idea: Sparkles, favorite: Star, category: Tag };
-const TYPE_WORD = { item: '', chore: 'chore', store: 'store', household: '', idea: 'idea', favorite: 'favorite', category: 'category' };
+const TYPE_ICON = { item: ShoppingCart, chore: ClipboardList, store: Store, household: Home, idea: Sparkles, favorite: Star, category: Tag, debt: HandCoins, recipe: BookOpen };
+const TYPE_WORD = { item: '', chore: 'chore', store: 'store', household: '', idea: 'idea', favorite: 'favorite', category: 'category', debt: 'owed', recipe: 'recipe' };
 const ACTION_WORD = { did: 'did together:' };
 
 export default function ActivityLog() {

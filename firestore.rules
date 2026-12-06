@@ -57,7 +57,7 @@ service cloud.firestore {
       }
       match /{sub}/{id} {
         allow read: if isMember(hid);
-        allow create, update, delete: if isMember(hid) && sub in ['items', 'stores', 'chores', 'togetherCategories', 'togetherItems', 'favorites'];
+        allow create, update, delete: if isMember(hid) && sub in ['items', 'stores', 'chores', 'togetherCategories', 'togetherItems', 'favorites', 'debts', 'recipes', 'mealPlan'];
       }
     }
   }

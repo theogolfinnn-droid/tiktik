@@ -534,3 +534,96 @@ export function deleteFavorite(ctx, fav) {
   log(b, ctx, 'deleted', 'favorite', fav.name);
   commit(b);
 }
+
+export function addDebt(ctx, v) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'debts'));
+  const amount = Math.round(Number(String(v.amount).replace(',', '.')) * 100) / 100;
+  const data = { reason: String(v.reason || '').trim() || 'Χρωστούμενο', amount, from: v.from, to: v.to, settled: false, settledAt: null, settledBy: null, addedBy: ctx.uid, addedAt: now() };
+  b.set(r, data);
+  log(b, ctx, 'added', 'debt', `${data.reason} (€${amount.toFixed(2)})`);
+  commit(b);
+}
+
+export function updateDebt(ctx, debt, v) {
+  const b = writeBatch(db);
+  const amount = Math.round(Number(String(v.amount).replace(',', '.')) * 100) / 100;
+  b.update(ref(ctx, 'debts', debt.id), { reason: String(v.reason || '').trim() || debt.reason, amount, from: v.from, to: v.to });
+  log(b, ctx, 'edited', 'debt', `${v.reason} (€${amount.toFixed(2)})`);
+  commit(b);
+}
+
+export function setDebtsSettled(ctx, debts, settled) {
+  const b = writeBatch(db);
+  const t = now();
+  debts.forEach((d) => b.update(ref(ctx, 'debts', d.id), settled ? { settled: true, settledAt: t, settledBy: ctx.uid } : { settled: false, settledAt: null, settledBy: null }));
+  log(b, ctx, settled ? 'settled' : 'restored', 'debt', debts.length === 1 ? `${debts[0].reason} (€${debts[0].amount.toFixed(2)})` : `${debts.length} debts`);
+  commit(b);
+}
+
+export function deleteDebt(ctx, debt) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'debts', debt.id));
+  log(b, ctx, 'deleted', 'debt', `${debt.reason} (€${debt.amount.toFixed(2)})`);
+  commit(b);
+}
+
+function cleanRecipe(v) {
+  return {
+    name: String(v.name || '').trim(),
+    ingredients: (v.ingredients || []).filter((i) => i.product),
+    notes: String(v.notes || '').trim() || null,
+    link: String(v.link || '').trim() || null,
+  };
+}
+
+export function addRecipe(ctx, v) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'recipes'));
+  const data = { ...cleanRecipe(v), addedBy: ctx.uid, addedAt: now() };
+  b.set(r, data);
+  log(b, ctx, 'added', 'recipe', data.name);
+  commit(b);
+  return r.id;
+}
+
+export function updateRecipe(ctx, recipe, v) {
+  const b = writeBatch(db);
+  const data = cleanRecipe(v);
+  b.update(ref(ctx, 'recipes', recipe.id), data);
+  log(b, ctx, 'edited', 'recipe', data.name);
+  commit(b);
+}
+
+export function deleteRecipe(ctx, recipe) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'recipes', recipe.id));
+  log(b, ctx, 'deleted', 'recipe', recipe.name);
+  commit(b);
+}
+
+export function setMeal(ctx, date, slot, meal) {
+  track(setDoc(ref(ctx, 'mealPlan', date), { [slot]: meal || null, date }, { merge: true }), errorHandler);
+}
+
+export function addIngredientsToShopping(ctx, ingredients, label) {
+  const b = writeBatch(db);
+  const t = now();
+  ingredients.slice(0, 400).forEach((i) => {
+    b.set(doc(col(ctx, 'items')), {
+      product: i.product,
+      quantity: i.quantity ?? null,
+      unit: i.unit || null,
+      storeId: i.storeId || null,
+      notes: i.notes || null,
+      purchased: false,
+      purchasedBy: null,
+      purchasedAt: null,
+      addedBy: ctx.uid,
+      addedAt: t,
+      updatedAt: serverTimestamp(),
+    });
+  });
+  log(b, ctx, 'added', 'item', `${ingredients.length} ${ingredients.length === 1 ? 'ingredient' : 'ingredients'}`, { details: label });
+  commit(b);
+}

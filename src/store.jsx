@@ -24,6 +24,9 @@ export function AppProvider({ children }) {
   const [ideas, setIdeas] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [todos, setTodos] = useState([]);
+  const [debts, setDebts] = useState([]);
+  const [recipes, setRecipes] = useState([]);
+  const [mealPlan, setMealPlan] = useState([]);
   const [loaded, setLoaded] = useState({});
   const [docPending, setDocPending] = useState({});
   const [fromCache, setFromCache] = useState(true);
@@ -81,6 +84,9 @@ export function AppProvider({ children }) {
       setIdeas([]);
       setFavorites([]);
       setTodos([]);
+      setDebts([]);
+      setRecipes([]);
+      setMealPlan([]);
       setLoaded({});
       return;
     }
@@ -121,6 +127,9 @@ export function AppProvider({ children }) {
     unsubs.push(listen('togetherCategories', setTogetherCats, query(base('togetherCategories'), orderBy('order'))));
     unsubs.push(listen('togetherItems', setIdeas, base('togetherItems')));
     unsubs.push(listen('favorites', setFavorites, base('favorites')));
+    unsubs.push(listen('debts', setDebts, base('debts')));
+    unsubs.push(listen('recipes', setRecipes, base('recipes')));
+    unsubs.push(listen('mealPlan', setMealPlan, base('mealPlan')));
     unsubs.push(listen('todos', setTodos, collection(db, 'users', userDoc.id, 'todos')));
     return () => unsubs.forEach((u) => u());
   }, [hid, userDoc === undefined]);
@@ -156,6 +165,9 @@ export function AppProvider({ children }) {
       ideas,
       favorites,
       todos,
+      debts,
+      recipes,
+      mealPlan,
       loaded,
       members,
       memberMap,
@@ -173,7 +185,7 @@ export function AppProvider({ children }) {
         status: pendingCount > 0 ? (online ? 'syncing' : 'pending') : online ? 'synced' : 'offline',
       },
     };
-  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, loaded, docPending, fromCache, online, sync]);
+  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, loaded, docPending, fromCache, online, sync]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -15,6 +15,8 @@ import {
   Check,
   Heart,
   ListTodo,
+  UtensilsCrossed,
+  HandCoins,
 } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar } from './ui';
@@ -26,6 +28,8 @@ export const ROUTES = {
   chores: { title: 'Household Chores', icon: ClipboardList },
   together: { title: 'Together', icon: Heart },
   mylist: { title: 'My List', icon: ListTodo },
+  meals: { title: 'Meals', icon: UtensilsCrossed },
+  owed: { title: 'Owed', icon: HandCoins },
   purchased: { title: 'Purchased', icon: History },
   completed: { title: 'Completed Chores', icon: CheckCheck },
   stores: { title: 'Manage Stores', icon: Store },
@@ -34,7 +38,7 @@ export const ROUTES = {
   settings: { title: 'Settings', icon: Settings },
 };
 
-const DRAWER = ['purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
+const DRAWER = ['meals', 'owed', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
 
 export function useRoute() {
   const read = () => {
