@@ -18,6 +18,11 @@ service cloud.firestore {
       }
     }
 
+    match /meta/{docId} {
+      allow read: if signedIn() && docId == 'vapid';
+      allow write: if false;
+    }
+
     match /invites/{code} {
       allow get: if signedIn();
       allow list: if false;

@@ -3,14 +3,34 @@ import webpush from 'web-push';
 
 const { FIREBASE_SERVICE_ACCOUNT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, APP_URL, DRY_RUN } = process.env;
 
-if (!FIREBASE_SERVICE_ACCOUNT || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
-  console.log('Reminders not configured (missing FIREBASE_SERVICE_ACCOUNT / VAPID keys). Skipping.');
+if (!FIREBASE_SERVICE_ACCOUNT) {
+  console.log('Reminders not configured yet (missing FIREBASE_SERVICE_ACCOUNT secret). Skipping.');
   process.exit(0);
 }
 
 admin.initializeApp({ credential: admin.credential.cert(JSON.parse(FIREBASE_SERVICE_ACCOUNT)) });
 const db = admin.firestore();
-webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:tiktik@example.com', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+
+async function vapidKeys() {
+  if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) return { publicKey: VAPID_PUBLIC_KEY, privateKey: VAPID_PRIVATE_KEY };
+  const privRef = db.doc('meta/vapid-private');
+  const pubRef = db.doc('meta/vapid');
+  const snap = await privRef.get();
+  if (snap.exists) {
+    const keys = snap.data();
+    const pub = await pubRef.get();
+    if (!pub.exists || pub.data().publicKey !== keys.publicKey) await pubRef.set({ publicKey: keys.publicKey });
+    return keys;
+  }
+  const keys = webpush.generateVAPIDKeys();
+  await privRef.set(keys);
+  await pubRef.set({ publicKey: keys.publicKey });
+  console.log('Generated new push keys.');
+  return keys;
+}
+
+const keys = await vapidKeys();
+webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:tiktik@example.com', keys.publicKey, keys.privateKey);
 
 const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true };
 const ASSIGN_WINDOW_MS = 3 * 24 * 3600 * 1000;

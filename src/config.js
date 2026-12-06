@@ -12,4 +12,4 @@ export const firebaseConfig = {
   appId: value('VITE_FIREBASE_APP_ID', 'appId', '1:828969670313:web:40ce64bc39474f49dbbbb8'),
 };
 
-export const vapidPublicKey = env.VITE_VAPID_PUBLIC_KEY || 'BO9-jL7s2cl-WoHr4DAbCmKc-6t5D2S-IEUPbSBINMS3AjSnf4wLO_tgmdwAQLTCzCPQLGSW8coFHu19vM8CiR0';
+export const vapidPublicKey = env.VITE_VAPID_PUBLIC_KEY || '';

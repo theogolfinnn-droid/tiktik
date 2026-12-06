@@ -1,3 +1,5 @@
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 import { vapidPublicKey } from '../config';
 import { removePushSubscription, savePushSubscription } from '../actions';
 
@@ -5,7 +7,6 @@ export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (nav
 export const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
 export function pushSupport() {
-  if (!vapidPublicKey) return { ok: false, reason: 'Push reminders are not configured on the server yet.' };
   if (isIOS() && !isStandalone()) return { ok: false, reason: 'On iPhone, add TikTik to your Home Screen first (Share → Add to Home Screen), then open it from there.' };
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
     return { ok: false, reason: 'This browser does not support notifications.' };
@@ -24,13 +25,22 @@ export async function currentSubscription() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
+async function publicKey() {
+  if (vapidPublicKey) return vapidPublicKey;
+  const snap = await getDoc(doc(db, 'meta', 'vapid'));
+  const key = snap.exists() ? snap.data().publicKey : null;
+  if (!key) throw new Error('Reminders are not set up on the server yet. Try again later.');
+  return key;
+}
+
 export async function enablePush(uid) {
+  const key = await publicKey();
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('Notifications were blocked. Allow them in your phone settings for TikTik.');
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) });
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
   }
   await savePushSubscription(uid, sub);
   return sub;
