@@ -1883,3 +1883,8 @@ a.icon-btn {
 .clear-meal {
   margin-top: 12px;
 }
+
+.steps-input {
+  line-height: 1.55;
+  min-height: 200px;
+}

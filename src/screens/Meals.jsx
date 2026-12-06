@@ -228,6 +228,7 @@ function Recipes() {
                     .map((i) => i.product)
                     .join(', ')}
                   {(r.ingredients || []).length > 4 ? '…' : ''}
+                  {r.notes ? ' · 📝 steps' : ''}
                 </div>
               </div>
             </li>
@@ -299,17 +300,17 @@ function RecipeSheet({ recipe, draft, onClose }) {
         <Field label="Ingredients" hint="One per line. Quantity and unit at the end are optional, e.g. “Ντομάτες 1 κιλό”.">
           <textarea rows={7} value={v.ingredients} onChange={set('ingredients')} placeholder={'Ντομάτες 8\nΠιπεριές 4\nΡύζι 1 πακέτο\nΚιμάς 500 γρ.'} autoFocus={!recipe} />
         </Field>
-        <Field label="Link (optional)">
+        <Field label="How to make it" hint="Steps, cooking time, tips — write it any way you like.">
+          <textarea className="steps-input" rows={10} value={v.notes} onChange={set('notes')} placeholder={'1. Πλένουμε και αδειάζουμε τις ντομάτες…\n2. Τσιγαρίζουμε το κρεμμύδι…\n3. Ψήνουμε 1 ώρα στους 180°'} />
+        </Field>
+        <Field label="Link (optional)" hint="A video or website with the recipe">
           <input value={v.link} onChange={set('link')} inputMode="url" placeholder="https://" />
         </Field>
         {recipe?.link && (
           <a className="btn ghost full" href={recipe.link} target="_blank" rel="noreferrer">
-            <ExternalLink size={17} /> Open recipe
+            <ExternalLink size={17} /> Open link
           </a>
         )}
-        <Field label="Notes">
-          <textarea rows={3} value={v.notes} onChange={set('notes')} placeholder="Steps, tips…" />
-        </Field>
       </div>
     </Sheet>
   );
