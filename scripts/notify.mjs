@@ -1,5 +1,8 @@
-import admin from 'firebase-admin';
-import webpush from 'web-push';
+import { initializeApp, cert } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import * as webpushModule from 'web-push';
+
+const webpush = webpushModule.default || webpushModule;
 
 const { FIREBASE_SERVICE_ACCOUNT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, APP_URL, DRY_RUN } = process.env;
 
@@ -8,8 +11,8 @@ if (!FIREBASE_SERVICE_ACCOUNT) {
   process.exit(0);
 }
 
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(FIREBASE_SERVICE_ACCOUNT)) });
-const db = admin.firestore();
+initializeApp({ credential: cert(JSON.parse(FIREBASE_SERVICE_ACCOUNT)) });
+const db = getFirestore();
 
 async function vapidKeys() {
   if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) return { publicKey: VAPID_PUBLIC_KEY, privateKey: VAPID_PRIVATE_KEY };
