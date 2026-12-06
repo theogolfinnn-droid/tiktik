@@ -1,0 +1,536 @@
+import {
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { db } from './firebase';
+import { track } from './lib/sync';
+import { nextDueDate, parseDateStr } from './lib/dates';
+import { MEMBER_COLORS } from './store';
+
+let errorHandler = () => {};
+export const setErrorHandler = (fn) => {
+  errorHandler = fn;
+};
+
+const col = (ctx, name) => collection(db, 'households', ctx.hid, name);
+const ref = (ctx, name, id) => doc(db, 'households', ctx.hid, name, id);
+const now = () => Timestamp.now();
+
+function log(batch, ctx, action, type, target, extra = {}) {
+  batch.set(doc(col(ctx, 'activity')), {
+    uid: ctx.uid,
+    userName: ctx.userName,
+    action,
+    type,
+    target,
+    at: now(),
+    ...extra,
+  });
+}
+
+const commit = (batch) => track(batch.commit(), errorHandler);
+
+export const DEFAULT_STORES = [
+  { id: 'supermarket', name: 'Σούπερ μάρκετ', icon: '🛒' },
+  { id: 'laiki', name: 'Λαϊκή', icon: '🥕' },
+  { id: 'butcher', name: 'Κρεοπωλείο', icon: '🥩' },
+  { id: 'pharmacy', name: 'Φαρμακείο', icon: '💊' },
+  { id: 'other', name: 'Άλλο', icon: '📦' },
+];
+
+export const DEFAULT_NOTIFICATIONS = {
+  enabled: true,
+  newAssignments: true,
+  dueSoon: true,
+  overdue: true,
+  recurring: true,
+};
+
+function cleanItem(v) {
+  const q = v.quantity === '' || v.quantity == null ? null : Number(String(v.quantity).replace(',', '.'));
+  return {
+    product: String(v.product || '').trim(),
+    quantity: Number.isFinite(q) && q > 0 ? q : null,
+    unit: String(v.unit || '').trim() || null,
+    storeId: v.storeId || null,
+    notes: String(v.notes || '').trim() || null,
+  };
+}
+
+const purchaseFields = (ctx, purchased, t) =>
+  purchased
+    ? { purchased: true, purchasedBy: ctx.uid, purchasedAt: t }
+    : { purchased: false, purchasedBy: null, purchasedAt: null };
+
+export function addItem(ctx, v) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'items'));
+  const t = now();
+  const data = {
+    ...cleanItem(v),
+    ...purchaseFields(ctx, !!v.purchased, t),
+    addedBy: ctx.uid,
+    addedAt: t,
+    updatedAt: serverTimestamp(),
+  };
+  b.set(r, data);
+  log(b, ctx, 'added', 'item', data.product, { itemId: r.id });
+  if (v.purchased) log(b, ctx, 'purchased', 'item', data.product, { itemId: r.id });
+  commit(b);
+  return r.id;
+}
+
+export function updateItem(ctx, item, v) {
+  const b = writeBatch(db);
+  const data = cleanItem(v);
+  const toggled = !!v.purchased !== !!item.purchased;
+  const changes = { ...data, updatedAt: serverTimestamp() };
+  if (toggled) Object.assign(changes, purchaseFields(ctx, !!v.purchased, now()));
+  b.update(ref(ctx, 'items', item.id), changes);
+  log(b, ctx, 'edited', 'item', data.product, { itemId: item.id });
+  if (toggled) log(b, ctx, v.purchased ? 'purchased' : 'restored', 'item', data.product, { itemId: item.id });
+  commit(b);
+}
+
+export function setPurchased(ctx, item, purchased) {
+  const b = writeBatch(db);
+  b.update(ref(ctx, 'items', item.id), { ...purchaseFields(ctx, purchased, now()), updatedAt: serverTimestamp() });
+  log(b, ctx, purchased ? 'purchased' : 'restored', 'item', item.product, { itemId: item.id });
+  commit(b);
+}
+
+export function deleteItem(ctx, item) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'items', item.id));
+  log(b, ctx, 'deleted', 'item', item.product, { itemId: item.id });
+  commit(b);
+}
+
+export function addStore(ctx, name, icon, order) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'stores'));
+  b.set(r, { name: name.trim(), icon: icon || '🏪', order, createdAt: now() });
+  log(b, ctx, 'added', 'store', name.trim());
+  commit(b);
+  return r.id;
+}
+
+export function updateStore(ctx, store, changes) {
+  const b = writeBatch(db);
+  b.update(ref(ctx, 'stores', store.id), changes);
+  if (changes.name && changes.name !== store.name) {
+    log(b, ctx, 'renamed', 'store', changes.name, { details: `from ${store.name}` });
+  }
+  commit(b);
+}
+
+export function reorderStores(ctx, ordered) {
+  const b = writeBatch(db);
+  ordered.forEach((s, i) => {
+    if (s.order !== i) b.update(ref(ctx, 'stores', s.id), { order: i });
+  });
+  commit(b);
+}
+
+export function deleteStore(ctx, store, affectedItems, moveTo) {
+  const chunks = [];
+  for (let i = 0; i < affectedItems.length; i += 400) chunks.push(affectedItems.slice(i, i + 400));
+  chunks.forEach((chunk) => {
+    const b = writeBatch(db);
+    chunk.forEach((it) => b.update(ref(ctx, 'items', it.id), { storeId: moveTo.id, updatedAt: serverTimestamp() }));
+    commit(b);
+  });
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'stores', store.id));
+  log(b, ctx, 'deleted', 'store', store.name, affectedItems.length ? { details: `${affectedItems.length} ${affectedItems.length === 1 ? 'product' : 'products'} moved to ${moveTo.name}` } : {});
+  commit(b);
+}
+
+function cleanChore(v) {
+  const dueDate = v.dueDate || null;
+  const frequency = v.frequency || 'once';
+  return {
+    task: String(v.task || '').trim(),
+    assignees: Array.isArray(v.assignees) ? v.assignees : [],
+    dueDate,
+    frequency,
+    notes: String(v.notes || '').trim() || null,
+    anchorDay: frequency === 'monthly' && dueDate ? parseDateStr(dueDate).getDate() : null,
+  };
+}
+
+function completionWrites(b, ctx, chore, t) {
+  const changes = { completed: true, completedBy: ctx.uid, completedAt: t, updatedAt: serverTimestamp() };
+  if (chore.frequency && chore.frequency !== 'once') {
+    const next = nextDueDate(chore.dueDate, chore.frequency, undefined, chore.anchorDay);
+    const seriesId = chore.seriesId || chore.id;
+    const nextId = `${seriesId}_${next}`;
+    changes.nextId = nextId;
+    b.set(ref(ctx, 'chores', nextId), {
+      task: chore.task,
+      assignees: chore.assignees || [],
+      dueDate: next,
+      frequency: chore.frequency,
+      notes: chore.notes || null,
+      anchorDay: chore.anchorDay || null,
+      seriesId,
+      generated: true,
+      completed: false,
+      completedBy: null,
+      completedAt: null,
+      createdBy: chore.createdBy || ctx.uid,
+      assignedBy: chore.assignedBy || chore.createdBy || ctx.uid,
+      createdAt: t,
+      notified: { assigned: true },
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return changes;
+}
+
+function restoreWrites(b, ctx, chore, allChores) {
+  if (chore.nextId) {
+    const next = allChores.find((c) => c.id === chore.nextId);
+    if (!next || !next.completed) b.delete(ref(ctx, 'chores', chore.nextId));
+  }
+  return { completed: false, completedBy: null, completedAt: null, nextId: null, updatedAt: serverTimestamp() };
+}
+
+export function addChore(ctx, v) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'chores'));
+  const t = now();
+  const base = {
+    ...cleanChore(v),
+    seriesId: r.id,
+    completed: false,
+    completedBy: null,
+    completedAt: null,
+    createdBy: ctx.uid,
+    assignedBy: ctx.uid,
+    createdAt: t,
+    notified: {},
+    updatedAt: serverTimestamp(),
+  };
+  const data = v.completed ? { ...base, ...completionWrites(b, ctx, { ...base, id: r.id }, t) } : base;
+  b.set(r, data);
+  log(b, ctx, 'added', 'chore', base.task, { choreId: r.id });
+  if (v.completed) log(b, ctx, 'completed', 'chore', base.task, { choreId: r.id });
+  commit(b);
+}
+
+export function updateChore(ctx, chore, v, allChores) {
+  const b = writeBatch(db);
+  const data = cleanChore(v);
+  const changes = { ...data, updatedAt: serverTimestamp() };
+  const sameAssignees = [...(chore.assignees || [])].sort().join() === [...data.assignees].sort().join();
+  if (!sameAssignees) {
+    changes.assignedBy = ctx.uid;
+    changes['notified.assigned'] = false;
+  }
+  if (data.dueDate !== chore.dueDate) {
+    changes['notified.dueSoon'] = false;
+    changes['notified.overdue'] = false;
+  }
+  const toggled = !!v.completed !== !!chore.completed;
+  if (toggled) {
+    const merged = { ...chore, ...data };
+    Object.assign(changes, v.completed ? completionWrites(b, ctx, merged, now()) : restoreWrites(b, ctx, chore, allChores));
+  }
+  b.update(ref(ctx, 'chores', chore.id), changes);
+  log(b, ctx, 'edited', 'chore', data.task, { choreId: chore.id });
+  if (toggled) log(b, ctx, v.completed ? 'completed' : 'restored', 'chore', data.task, { choreId: chore.id });
+  commit(b);
+}
+
+export function completeChore(ctx, chore) {
+  const b = writeBatch(db);
+  const changes = completionWrites(b, ctx, chore, now());
+  b.update(ref(ctx, 'chores', chore.id), changes);
+  log(b, ctx, 'completed', 'chore', chore.task, { choreId: chore.id });
+  commit(b);
+  return changes.nextId || null;
+}
+
+export function restoreChore(ctx, chore, allChores) {
+  const b = writeBatch(db);
+  b.update(ref(ctx, 'chores', chore.id), restoreWrites(b, ctx, chore, allChores));
+  log(b, ctx, 'restored', 'chore', chore.task, { choreId: chore.id });
+  commit(b);
+}
+
+export function deleteChore(ctx, chore) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'chores', chore.id));
+  log(b, ctx, 'deleted', 'chore', chore.task, { choreId: chore.id });
+  commit(b);
+}
+
+function genCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (x) => alphabet[x % alphabet.length]).join('');
+}
+
+const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Athens';
+
+export async function createHousehold(user, householdName, displayName) {
+  const hRef = doc(collection(db, 'households'));
+  const code = genCode();
+  const t = now();
+  await setDoc(hRef, {
+    name: householdName.trim() || 'Our home',
+    members: [user.uid],
+    memberInfo: { [user.uid]: { name: displayName, color: MEMBER_COLORS[0] } },
+    inviteCode: code,
+    timezone: timezone(),
+    createdBy: user.uid,
+    createdAt: t,
+  });
+  const b = writeBatch(db);
+  DEFAULT_STORES.forEach((s, i) =>
+    b.set(doc(db, 'households', hRef.id, 'stores', s.id), { name: s.name, icon: s.icon, order: i, createdAt: t })
+  );
+  DEFAULT_TOGETHER.forEach((c, i) =>
+    b.set(doc(db, 'households', hRef.id, 'togetherCategories', c.id), { name: c.name, icon: c.icon, order: i, createdAt: t })
+  );
+  b.set(doc(db, 'invites', code), { householdId: hRef.id, createdBy: user.uid, createdAt: t });
+  await b.commit();
+  await setDoc(
+    doc(db, 'users', user.uid),
+    { householdId: hRef.id, displayName, email: user.email, notifications: DEFAULT_NOTIFICATIONS },
+    { merge: true }
+  );
+}
+
+export async function joinHousehold(user, code, displayName) {
+  const clean = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const inv = await getDoc(doc(db, 'invites', clean));
+  if (!inv.exists()) throw new Error('That invite code was not found. Check it and try again.');
+  const hid = inv.data().householdId;
+  try {
+    await updateDoc(doc(db, 'households', hid), {
+      members: arrayUnion(user.uid),
+      [`memberInfo.${user.uid}`]: { name: displayName, color: MEMBER_COLORS[1] },
+    });
+  } catch (e) {
+    if (e.code === 'permission-denied') throw new Error('This household already has two members.');
+    throw e;
+  }
+  await setDoc(
+    doc(db, 'users', user.uid),
+    { householdId: hid, displayName, email: user.email, notifications: DEFAULT_NOTIFICATIONS },
+    { merge: true }
+  );
+  try {
+    sessionStorage.removeItem('tiktik-join');
+    history.replaceState(null, '', window.location.pathname + window.location.hash);
+  } catch {}
+  const b = writeBatch(db);
+  log(b, { hid, uid: user.uid, userName: displayName }, 'joined', 'household', 'the household');
+  commit(b);
+}
+
+export function updateMemberInfo(ctx, info) {
+  track(updateDoc(doc(db, 'households', ctx.hid), { [`memberInfo.${ctx.uid}`]: info }), errorHandler);
+  track(setDoc(doc(db, 'users', ctx.uid), { displayName: info.name }, { merge: true }), errorHandler);
+}
+
+export function updateHouseholdName(ctx, name) {
+  track(updateDoc(doc(db, 'households', ctx.hid), { name: name.trim() }), errorHandler);
+}
+
+export function updateNotificationPrefs(uid, prefs) {
+  track(setDoc(doc(db, 'users', uid), { notifications: prefs }, { merge: true }), errorHandler);
+}
+
+async function endpointId(endpoint) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+
+export async function savePushSubscription(uid, sub) {
+  const json = sub.toJSON();
+  const id = await endpointId(json.endpoint);
+  await setDoc(doc(db, 'users', uid, 'pushSubscriptions', id), {
+    endpoint: json.endpoint,
+    keys: json.keys,
+    userAgent: navigator.userAgent,
+    createdAt: now(),
+  });
+}
+
+export async function removePushSubscription(uid, sub) {
+  const id = await endpointId(sub.endpoint);
+  await deleteDoc(doc(db, 'users', uid, 'pushSubscriptions', id));
+}
+
+const userCol = (uid, name) => collection(db, 'users', uid, name);
+
+export function addTodo(uid, v) {
+  const r = doc(userCol(uid, 'todos'));
+  track(
+    setDoc(r, {
+      title: String(v.title || '').trim(),
+      notes: String(v.notes || '').trim() || null,
+      dueDate: v.dueDate || null,
+      done: false,
+      doneAt: null,
+      createdAt: now(),
+    }),
+    errorHandler
+  );
+  return r.id;
+}
+
+export function updateTodo(uid, todo, changes) {
+  const c = { ...changes };
+  if ('title' in c) c.title = String(c.title).trim();
+  if ('notes' in c) c.notes = String(c.notes || '').trim() || null;
+  if ('dueDate' in c) c.dueDate = c.dueDate || null;
+  if ('done' in c) c.doneAt = c.done ? now() : null;
+  track(updateDoc(doc(db, 'users', uid, 'todos', todo.id), c), errorHandler);
+}
+
+export function deleteTodos(uid, todos) {
+  const b = writeBatch(db);
+  todos.forEach((t) => b.delete(doc(db, 'users', uid, 'todos', t.id)));
+  track(b.commit(), errorHandler);
+}
+
+export const DEFAULT_TOGETHER = [
+  { id: 'trips', name: 'Ταξίδια', icon: '✈️' },
+  { id: 'movies', name: 'Ταινίες', icon: '🎬' },
+  { id: 'theatre', name: 'Θέατρο', icon: '🎭' },
+  { id: 'food', name: 'Εστιατόρια', icon: '🍽️' },
+  { id: 'concerts', name: 'Συναυλίες', icon: '🎵' },
+  { id: 'outings', name: 'Εκδρομές', icon: '🥾' },
+];
+
+export function seedTogether(ctx) {
+  const b = writeBatch(db);
+  DEFAULT_TOGETHER.forEach((c, i) => b.set(ref(ctx, 'togetherCategories', c.id), { name: c.name, icon: c.icon, order: i, createdAt: now() }));
+  commit(b);
+}
+
+export function addTogetherCategory(ctx, name, icon, order) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'togetherCategories'));
+  b.set(r, { name: name.trim(), icon: icon || '⭐', order, createdAt: now() });
+  log(b, ctx, 'added', 'category', name.trim());
+  commit(b);
+  return r.id;
+}
+
+export function updateTogetherCategory(ctx, cat, changes) {
+  const b = writeBatch(db);
+  b.update(ref(ctx, 'togetherCategories', cat.id), changes);
+  if (changes.name && changes.name !== cat.name) log(b, ctx, 'renamed', 'category', changes.name, { details: `from ${cat.name}` });
+  commit(b);
+}
+
+export function deleteTogetherCategory(ctx, cat, items) {
+  const b = writeBatch(db);
+  items.slice(0, 450).forEach((it) => b.delete(ref(ctx, 'togetherItems', it.id)));
+  b.delete(ref(ctx, 'togetherCategories', cat.id));
+  log(b, ctx, 'deleted', 'category', cat.name, items.length ? { details: `with ${items.length} ${items.length === 1 ? 'idea' : 'ideas'}` } : {});
+  commit(b);
+}
+
+function cleanIdea(v) {
+  return {
+    title: String(v.title || '').trim(),
+    categoryId: v.categoryId || null,
+    notes: String(v.notes || '').trim() || null,
+    link: String(v.link || '').trim() || null,
+    date: v.date || null,
+  };
+}
+
+export function addIdea(ctx, v) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'togetherItems'));
+  const data = { ...cleanIdea(v), done: false, doneAt: null, doneBy: null, addedBy: ctx.uid, addedAt: now() };
+  b.set(r, data);
+  log(b, ctx, 'added', 'idea', data.title);
+  commit(b);
+  return r.id;
+}
+
+export function updateIdea(ctx, idea, v) {
+  const b = writeBatch(db);
+  const data = cleanIdea(v);
+  const changes = { ...data };
+  const toggled = 'done' in v && !!v.done !== !!idea.done;
+  if (toggled) Object.assign(changes, v.done ? { done: true, doneAt: now(), doneBy: ctx.uid } : { done: false, doneAt: null, doneBy: null });
+  b.update(ref(ctx, 'togetherItems', idea.id), changes);
+  log(b, ctx, toggled ? (v.done ? 'did' : 'restored') : 'edited', 'idea', data.title);
+  commit(b);
+}
+
+export function setIdeaDone(ctx, idea, done) {
+  const b = writeBatch(db);
+  b.update(ref(ctx, 'togetherItems', idea.id), done ? { done: true, doneAt: now(), doneBy: ctx.uid } : { done: false, doneAt: null, doneBy: null });
+  log(b, ctx, done ? 'did' : 'restored', 'idea', idea.title);
+  commit(b);
+}
+
+export function deleteIdea(ctx, idea) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'togetherItems', idea.id));
+  log(b, ctx, 'deleted', 'idea', idea.title);
+  commit(b);
+}
+
+export const FAVORITE_KINDS = [
+  { id: 'restaurant', label: 'Εστιατόρια', icon: '🍽️' },
+  { id: 'cafe', label: 'Καφέ', icon: '☕' },
+  { id: 'bar', label: 'Μπαρ', icon: '🍸' },
+  { id: 'sweets', label: 'Γλυκά', icon: '🍰' },
+  { id: 'place', label: 'Μέρη', icon: '📍' },
+  { id: 'other', label: 'Άλλα', icon: '⭐' },
+];
+
+function cleanFavorite(v) {
+  return {
+    name: String(v.name || '').trim(),
+    kind: v.kind || 'restaurant',
+    area: String(v.area || '').trim() || null,
+    cuisine: String(v.cuisine || '').trim() || null,
+    notes: String(v.notes || '').trim() || null,
+    link: String(v.link || '').trim() || null,
+  };
+}
+
+export function addFavorite(ctx, v) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'favorites'));
+  const data = { ...cleanFavorite(v), addedBy: ctx.uid, addedAt: now() };
+  b.set(r, data);
+  log(b, ctx, 'added', 'favorite', data.name);
+  commit(b);
+  return r.id;
+}
+
+export function updateFavorite(ctx, fav, v) {
+  const b = writeBatch(db);
+  const data = cleanFavorite(v);
+  b.update(ref(ctx, 'favorites', fav.id), data);
+  log(b, ctx, 'edited', 'favorite', data.name);
+  commit(b);
+}
+
+export function deleteFavorite(ctx, fav) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'favorites', fav.id));
+  log(b, ctx, 'deleted', 'favorite', fav.name);
+  commit(b);
+}
