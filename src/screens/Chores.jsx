@@ -6,6 +6,7 @@ import { completeChore, restoreChore } from '../actions';
 import { dueLabel, todayStr } from '../lib/dates';
 import { matches } from '../lib/format';
 import ChoreSheet, { FREQUENCIES } from './ChoreSheet';
+import { confetti } from '../lib/confetti';
 
 export function personFilterOptions(me, partner, list, keyFn) {
   const count = (pred) => list.filter(pred).length;
@@ -39,6 +40,7 @@ export default function Chores() {
 
   const done = (c) => {
     const nextId = completeChore(ctx, c);
+    confetti({ count: 90 });
     toast(nextId ? `${c.task} done · next one scheduled` : `${c.task} done`, {
       action: { label: 'Undo', onClick: () => restoreChore(ctx, { ...c, nextId }, chores) },
     });

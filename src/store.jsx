@@ -27,6 +27,8 @@ export function AppProvider({ children }) {
   const [debts, setDebts] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [mealPlan, setMealPlan] = useState([]);
+  const [favoriteKinds, setFavoriteKinds] = useState([]);
+  const [notes, setNotes] = useState([]);
   const [loaded, setLoaded] = useState({});
   const [docPending, setDocPending] = useState({});
   const [fromCache, setFromCache] = useState(true);
@@ -87,6 +89,8 @@ export function AppProvider({ children }) {
       setDebts([]);
       setRecipes([]);
       setMealPlan([]);
+      setFavoriteKinds([]);
+      setNotes([]);
       setLoaded({});
       return;
     }
@@ -130,6 +134,8 @@ export function AppProvider({ children }) {
     unsubs.push(listen('debts', setDebts, base('debts')));
     unsubs.push(listen('recipes', setRecipes, base('recipes')));
     unsubs.push(listen('mealPlan', setMealPlan, base('mealPlan')));
+    unsubs.push(listen('favoriteKinds', setFavoriteKinds, base('favoriteKinds')));
+    unsubs.push(listen('notes', setNotes, collection(db, 'users', userDoc.id, 'notes')));
     unsubs.push(listen('todos', setTodos, collection(db, 'users', userDoc.id, 'todos')));
     return () => unsubs.forEach((u) => u());
   }, [hid, userDoc === undefined]);
@@ -146,7 +152,7 @@ export function AppProvider({ children }) {
     const me = members.find((m) => m.uid === uid) || (uid ? { uid, name: userDoc?.displayName || authUser?.displayName || 'Me', color: MEMBER_COLORS[0] } : null);
     const partner = members.find((m) => m.uid !== uid) || null;
     const memberMap = Object.fromEntries(members.map((m) => [m.uid, m]));
-    const nameOf = (id) => (id === uid ? 'You' : memberMap[id]?.name || 'Someone');
+    const nameOf = (id) => (id === uid ? globalThis.__t('You') : memberMap[id]?.name || globalThis.__t('Someone'));
     const storeMap = Object.fromEntries(stores.map((s) => [s.id, s]));
     const pendingDocs = Object.values(docPending).reduce((a, b) => a + b, 0);
     const pendingCount = Math.max(sync.pendingOps, pendingDocs);
@@ -168,6 +174,8 @@ export function AppProvider({ children }) {
       debts,
       recipes,
       mealPlan,
+      favoriteKinds,
+      notes,
       loaded,
       members,
       memberMap,
@@ -185,7 +193,7 @@ export function AppProvider({ children }) {
         status: pendingCount > 0 ? (online ? 'syncing' : 'pending') : online ? 'synced' : 'offline',
       },
     };
-  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, loaded, docPending, fromCache, online, sync]);
+  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, notes, loaded, docPending, fromCache, online, sync]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

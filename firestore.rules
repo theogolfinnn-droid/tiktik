@@ -14,7 +14,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
       match /{sub}/{id} {
-        allow read, write: if signedIn() && request.auth.uid == uid && sub in ['pushSubscriptions', 'todos'];
+        allow read, write: if signedIn() && request.auth.uid == uid && sub in ['pushSubscriptions', 'todos', 'notes'];
       }
     }
 
@@ -57,7 +57,7 @@ service cloud.firestore {
       }
       match /{sub}/{id} {
         allow read: if isMember(hid);
-        allow create, update, delete: if isMember(hid) && sub in ['items', 'stores', 'chores', 'togetherCategories', 'togetherItems', 'favorites', 'debts', 'recipes', 'mealPlan'];
+        allow create, update, delete: if isMember(hid) && sub in ['items', 'stores', 'chores', 'togetherCategories', 'togetherItems', 'favorites', 'debts', 'recipes', 'mealPlan', 'favoriteKinds'];
       }
     }
   }

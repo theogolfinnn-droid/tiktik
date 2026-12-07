@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Lock, Plus, Trash2, ListTodo } from 'lucide-react';
+import { ChevronDown, Lock, Plus, Trash2, ListTodo, StickyNote } from 'lucide-react';
 import { useApp } from '../store';
-import { CheckButton, Empty, Field, Sheet, useConfirm, useToast } from '../components/ui';
-import { addTodo, deleteTodos, updateTodo } from '../actions';
-import { addDays, dueLabel, nextWeekday, todayStr, toJsDate } from '../lib/dates';
+import { CheckButton, Empty, Field, SearchBar, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
+import { addNote, addTodo, deleteNote, deleteTodos, updateNote, updateTodo } from '../actions';
+import { addDays, dayHeading, dueLabel, formatTime, nextWeekday, todayStr, toJsDate } from '../lib/dates';
+import { matches } from '../lib/format';
 
 const parseQuickDate = (text, today) => {
   const rules = [
@@ -14,7 +15,41 @@ const parseQuickDate = (text, today) => {
   return { title: text, dueDate: null };
 };
 
+const VIEW_KEY = 'tiktik-mylist-view';
+
 export default function MyList() {
+  const [view, setViewState] = useState(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) || 'todo';
+    } catch {
+      return 'todo';
+    }
+  });
+  const setView = (v) => {
+    setViewState(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {}
+  };
+  return (
+    <div className="screen">
+      <Segmented
+        options={[
+          { id: 'todo', label: 'To-do' },
+          { id: 'notes', label: 'Notes' },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      <p className="private-note">
+        <Lock size={14} /> Only you can see this.
+      </p>
+      {view === 'todo' ? <Todos /> : <Notes />}
+    </div>
+  );
+}
+
+function Todos() {
   const { todos, uid } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
@@ -48,14 +83,11 @@ export default function MyList() {
   };
 
   const clearDone = async () => {
-    if (await confirm({ title: `Clear ${done.length} finished ${done.length === 1 ? 'item' : 'items'}?`, confirmLabel: 'Clear', danger: true })) deleteTodos(uid, done);
+    if (await confirm({ title: done.length === 1 ? 'Clear 1 finished item?' : `Clear ${done.length} finished items?`, confirmLabel: 'Clear', danger: true })) deleteTodos(uid, done);
   };
 
   return (
-    <div className="screen">
-      <p className="private-note">
-        <Lock size={14} /> Only you can see this list.
-      </p>
+    <>
       <form className="quick-add" onSubmit={submit}>
         <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Add to my list… (try “… tomorrow”)" aria-label="Add to my list" enterKeyHint="done" />
         <button className={`quick-btn ${text.trim() ? 'primary' : ''}`} type="submit" aria-label="Add" disabled={!text.trim()}>
@@ -115,7 +147,97 @@ export default function MyList() {
         </section>
       )}
       <TodoSheet todo={edit} onClose={() => setEdit(null)} />
-    </div>
+    </>
+  );
+}
+
+function Notes() {
+  const { notes, uid } = useApp();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(null);
+  const list = useMemo(
+    () =>
+      notes
+        .filter((n) => matches(q, n.title, n.body))
+        .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (toJsDate(b.updatedAt)?.getTime() || 0) - (toJsDate(a.updatedAt)?.getTime() || 0)),
+    [notes, q]
+  );
+  return (
+    <>
+      {notes.length > 4 && <SearchBar value={q} onChange={setQ} placeholder="Search notes" />}
+      {notes.length === 0 ? (
+        <Empty icon={<StickyNote size={34} />} title="No notes yet" text="Ideas, lists, passwords to the gym locker… anything you want to keep. Tap + to write one." />
+      ) : (
+        <div className="notes-grid">
+          {list.map((n) => {
+            const d = toJsDate(n.updatedAt);
+            return (
+              <button key={n.id} className={`note-card ${n.pinned ? 'pinned' : ''}`} onClick={() => setOpen({ note: n })}>
+                {n.pinned && <span className="note-pin">📌</span>}
+                {n.title && <strong>{n.title}</strong>}
+                <span className="note-body">{n.body || (n.title ? '' : 'Empty note')}</span>
+                {d && <span className="note-date">{dayHeading(d)} · {formatTime(d)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <button className="fab" onClick={() => setOpen({})} aria-label="New note">
+        <Plus size={26} />
+      </button>
+      {open && <NoteSheet note={open.note} uid={uid} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function NoteSheet({ note, uid, onClose }) {
+  const confirm = useConfirm();
+  const [title, setTitle] = useState(note?.title || '');
+  const [body, setBody] = useState(note?.body || '');
+  const [pinned, setPinned] = useState(!!note?.pinned);
+  const close = () => {
+    const changed = !note ? title.trim() || body.trim() : title !== (note.title || '') || body !== (note.body || '') || pinned !== !!note.pinned;
+    if (changed) {
+      if (note) updateNote(uid, note, { title: title.trim(), body, pinned });
+      else {
+        const id = addNote(uid, { title, body });
+        if (pinned) updateNote(uid, { id }, { pinned: true });
+      }
+    }
+    onClose();
+  };
+  const remove = async () => {
+    if (await confirm({ title: 'Delete this note?', confirmLabel: 'Delete', danger: true })) {
+      deleteNote(uid, note);
+      onClose();
+    }
+  };
+  return (
+    <Sheet
+      open
+      onClose={close}
+      title={note ? 'Note' : 'New note'}
+      footer={
+        <>
+          {note && (
+            <button className="btn ghost danger-text" onClick={remove} aria-label="Delete note">
+              <Trash2 size={18} />
+            </button>
+          )}
+          <button className={`btn ghost ${pinned ? 'active-pin' : ''}`} onClick={() => setPinned((p) => !p)} aria-pressed={pinned}>
+            📌 {pinned ? 'Pinned' : 'Pin'}
+          </button>
+          <button className="btn primary grow" onClick={close}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <div className="form">
+        <input className="note-title-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" aria-label="Note title" />
+        <textarea className="note-body-input" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write anything…" rows={12} autoFocus={!note} aria-label="Note text" />
+      </div>
+    </Sheet>
   );
 }
 

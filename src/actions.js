@@ -499,10 +499,14 @@ export const FAVORITE_KINDS = [
   { id: 'other', label: 'Άλλα', icon: '⭐' },
 ];
 
+export const favKinds = (f) => (Array.isArray(f.kinds) && f.kinds.length ? f.kinds : f.kind ? [f.kind] : ['other']);
+
 function cleanFavorite(v) {
+  const kinds = Array.isArray(v.kinds) && v.kinds.length ? [...new Set(v.kinds)] : [v.kind || 'restaurant'];
   return {
     name: String(v.name || '').trim(),
-    kind: v.kind || 'restaurant',
+    kinds,
+    kind: kinds[0],
     area: String(v.area || '').trim() || null,
     cuisine: String(v.cuisine || '').trim() || null,
     notes: String(v.notes || '').trim() || null,
@@ -626,4 +630,35 @@ export function addIngredientsToShopping(ctx, ingredients, label) {
   });
   log(b, ctx, 'added', 'item', `${ingredients.length} ${ingredients.length === 1 ? 'ingredient' : 'ingredients'}`, { details: label });
   commit(b);
+}
+
+export function addFavoriteKind(ctx, label, icon, order) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'favoriteKinds'));
+  b.set(r, { label: label.trim(), icon: icon || '⭐', order, createdAt: now() });
+  log(b, ctx, 'added', 'category', label.trim());
+  commit(b);
+  return r.id;
+}
+
+export function deleteFavoriteKind(ctx, kind) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'favoriteKinds', kind.id));
+  log(b, ctx, 'deleted', 'category', kind.label);
+  commit(b);
+}
+
+export function addNote(uid, v) {
+  const r = doc(userCol(uid, 'notes'));
+  const t = now();
+  track(setDoc(r, { title: String(v.title || '').trim(), body: String(v.body || ''), pinned: false, createdAt: t, updatedAt: t }), errorHandler);
+  return r.id;
+}
+
+export function updateNote(uid, note, changes) {
+  track(updateDoc(doc(db, 'users', uid, 'notes', note.id), { ...changes, updatedAt: now() }), errorHandler);
+}
+
+export function deleteNote(uid, note) {
+  track(deleteDoc(doc(db, 'users', uid, 'notes', note.id)), errorHandler);
 }

@@ -6,6 +6,7 @@ import { addItem, setPurchased } from '../actions';
 import { formatQty, matches, normalize, parseQuickAdd } from '../lib/format';
 import { toJsDate } from '../lib/dates';
 import ItemSheet from './ItemSheet';
+import { confetti } from '../lib/confetti';
 
 export default function Shopping() {
   const { items, stores, storeMap, ctx, memberMap } = useApp();
@@ -36,6 +37,7 @@ export default function Shopping() {
 
   const buy = (item) => {
     setPurchased(ctx, item, true);
+    if (pending.length === 1) confetti();
     toast(`${item.product} purchased`, { action: { label: 'Undo', onClick: () => setPurchased(ctx, item, false) } });
   };
 
@@ -54,10 +56,12 @@ export default function Shopping() {
       </div>
       {pending.length > 0 && <Chips options={chipOptions} value={storeFilter} onChange={setStoreFilter} />}
 
-      {pending.length === 0 ? (
+      {q.trim() && filtered.length === 0 ? (
+        <p className="result-count">Nothing on the list matches “{q.trim()}”.</p>
+      ) : pending.length === 0 ? (
         <Empty icon={<ShoppingBasket size={34} />} title="Nothing to buy" text="Add something above. It shows up on both phones straight away." />
       ) : filtered.length === 0 ? (
-        <Empty icon={<ShoppingBasket size={34} />} title="No matches" text="Try a different search or store." />
+        <Empty icon={<ShoppingBasket size={34} />} title="No matches" text="Try a different store." />
       ) : (
         groups.map(({ store, list }) => (
           <section key={store.id} className="group">
@@ -84,6 +88,8 @@ export default function Shopping() {
           </section>
         ))
       )}
+
+      {q.trim() && <SearchHistory q={q} storeFilter={storeFilter} onAdded={() => setQ('')} />}
 
       <button className="fab" onClick={() => setSheet({ draft: storeFilter !== 'all' ? { storeId: storeFilter } : {} })} aria-label="Add product">
         <Plus size={26} />
@@ -204,5 +210,57 @@ function BuyAgain({ storeFilter }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function SearchHistory({ q, storeFilter, onAdded }) {
+  const { items, ctx, storeMap, stores } = useApp();
+  const toast = useToast();
+  const pendingNames = new Set(items.filter((i) => !i.purchased).map((i) => normalize(i.product)));
+  const latest = {};
+  for (const i of items) {
+    if (!i.purchased || pendingNames.has(normalize(i.product)) || !matches(q, i.product, i.notes)) continue;
+    const k = normalize(i.product);
+    const t = toJsDate(i.purchasedAt)?.getTime() || 0;
+    if (!latest[k] || t > latest[k].t) latest[k] = { item: i, t };
+  }
+  const list = Object.values(latest)
+    .sort((a, b) => b.t - a.t)
+    .slice(0, 8)
+    .map((x) => x.item);
+  const exact = items.some((i) => normalize(i.product) === normalize(q.trim()));
+  const add = (v) => {
+    addItem(ctx, { ...v, storeId: storeMap[v.storeId] ? v.storeId : storeFilter !== 'all' ? storeFilter : stores[0]?.id, purchased: false });
+    toast(`${v.product} added`);
+    onAdded();
+  };
+  if (!list.length && exact) return null;
+  return (
+    <section className="group">
+      <h3 className="group-head plain">Bought before</h3>
+      <ul className="list">
+        {list.map((i) => (
+          <li key={i.id} className="row" onClick={() => add({ product: i.product, quantity: i.quantity, unit: i.unit, storeId: i.storeId })}>
+            <span className="row-emoji">{storeMap[i.storeId]?.icon || '🛒'}</span>
+            <div className="row-main">
+              <div className="row-title">{i.product}</div>
+              <div className="row-meta">{[formatQty(i), storeMap[i.storeId]?.name].filter(Boolean).join(' · ')}</div>
+            </div>
+            <span className="add-pill">
+              <Plus size={15} /> Add
+            </span>
+          </li>
+        ))}
+        {!exact && (
+          <li className="row" onClick={() => add({ ...parseQuickAdd(q), storeId: null })}>
+            <span className="row-emoji">➕</span>
+            <div className="row-main">
+              <div className="row-title">Add “{q.trim()}”</div>
+              <div className="row-meta">New product</div>
+            </div>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }

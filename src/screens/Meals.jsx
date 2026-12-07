@@ -1,17 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Moon, Plus, ShoppingCart, Soup, Trash2, X } from 'lucide-react';
 import { useApp } from '../store';
 import { Empty, Field, SearchBar, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
 import { addIngredientsToShopping, addRecipe, deleteRecipe, setMeal, updateRecipe } from '../actions';
-import { addDays, parseDateStr, todayStr, toDateStr, toJsDate } from '../lib/dates';
-import { formatQty, matches, normalize, parseQuickAdd } from '../lib/format';
+import { addDays, LOCALE, parseDateStr, todayStr, toDateStr, toJsDate } from '../lib/dates';
+import { formatQty, matches, normalize, parseQuickAdd, UNIT_SUGGESTIONS } from '../lib/format';
 
 const SLOTS = [
   { id: 'lunch', label: 'Lunch', Icon: Soup },
   { id: 'dinner', label: 'Dinner', Icon: Moon },
 ];
-const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const shortFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const dayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+const shortFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 
 const mondayOf = (s) => {
   const d = parseDateStr(s);
@@ -27,25 +27,94 @@ export const textToIngredients = (text) =>
     .filter(Boolean)
     .map((l) => parseQuickAdd(l));
 
-function useShoppingHelper() {
-  const { items, stores, ctx } = useApp();
-  return (ingredients, label) => {
-    const pending = new Set(items.filter((i) => !i.purchased).map((i) => normalize(i.product)));
-    const lastStore = {};
+function useStoreGuess() {
+  const { items, stores } = useApp();
+  return useMemo(() => {
+    const last = {};
     const sorted = [...items].sort((a, b) => (toJsDate(a.addedAt)?.getTime() || 0) - (toJsDate(b.addedAt)?.getTime() || 0));
-    for (const i of sorted) if (i.storeId) lastStore[normalize(i.product)] = i.storeId;
-    const merged = {};
-    for (const ing of ingredients) {
-      const key = `${normalize(ing.product)}|${normalize(ing.unit)}`;
-      if (merged[key]) {
-        if (ing.quantity != null) merged[key].quantity = (merged[key].quantity || 0) + ing.quantity;
-      } else merged[key] = { ...ing };
-    }
-    const all = Object.values(merged);
-    const toAdd = all.filter((i) => !pending.has(normalize(i.product))).map((i) => ({ ...i, storeId: lastStore[normalize(i.product)] || stores[0]?.id }));
-    if (toAdd.length) addIngredientsToShopping(ctx, toAdd, label);
-    return { added: toAdd.length, skipped: all.length - toAdd.length };
+    for (const i of sorted) if (i.storeId) last[normalize(i.product)] = i.storeId;
+    const valid = new Set(stores.map((st) => st.id));
+    return (product, preferred) => (preferred && valid.has(preferred) ? preferred : last[normalize(product)] && valid.has(last[normalize(product)]) ? last[normalize(product)] : stores[0]?.id);
+  }, [items, stores]);
+}
+
+export function mergeIngredients(list) {
+  const merged = {};
+  for (const ing of list) {
+    if (!ing?.product) continue;
+    const key = `${normalize(ing.product)}|${normalize(ing.unit)}`;
+    if (merged[key]) {
+      if (ing.quantity != null) merged[key].quantity = (merged[key].quantity || 0) + ing.quantity;
+    } else merged[key] = { ...ing };
+  }
+  return Object.values(merged);
+}
+
+function ShoppingReview({ ingredients, label, onClose }) {
+  const { items, stores, ctx } = useApp();
+  const toast = useToast();
+  const guess = useStoreGuess();
+  const pending = useMemo(() => new Set(items.filter((i) => !i.purchased).map((i) => normalize(i.product))), [items]);
+  const [rows, setRows] = useState(() =>
+    mergeIngredients(ingredients).map((i, idx) => {
+      const already = pending.has(normalize(i.product));
+      return { ...i, key: idx, storeId: guess(i.product, i.storeId), selected: !already, already };
+    })
+  );
+  const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const chosen = rows.filter((r) => r.selected);
+  const go = () => {
+    if (!chosen.length) return onClose();
+    addIngredientsToShopping(
+      ctx,
+      chosen.map(({ product, quantity, unit, storeId }) => ({ product, quantity: quantity ?? null, unit: unit || null, storeId })),
+      label
+    );
+    toast(`🛒 ${chosen.length} added to Shopping`);
+    onClose();
   };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Add to Shopping"
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary grow" onClick={go} disabled={!chosen.length}>
+            <ShoppingCart size={17} /> Add {chosen.length}
+          </button>
+        </>
+      }
+    >
+      <p className="sheet-text">Untick what you already have. Tap a store to change where you'll buy it this time.</p>
+      <ul className="review-list">
+        {rows.map((r) => (
+          <li key={r.key} className={r.selected ? '' : 'off'}>
+            <label className="review-check">
+              <input type="checkbox" checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} />
+              <span className="review-name">
+                <strong>{r.product}</strong>
+                <span className="muted small">
+                  {formatQty(r)}
+                  {r.already ? `${formatQty(r) ? ' · ' : ''}already on the list` : ''}
+                </span>
+              </span>
+            </label>
+            <select className="review-store" value={r.storeId || ''} onChange={(e) => update(r.key, { storeId: e.target.value })} aria-label={`Store for ${r.product}`}>
+              {stores.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.icon} {st.name}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
 }
 
 export default function Meals() {
@@ -69,10 +138,10 @@ function WeekPlan() {
   const { mealPlan, recipes, ctx } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
-  const addToShopping = useShoppingHelper();
   const today = todayStr();
   const [week, setWeek] = useState(today);
   const [pick, setPick] = useState(null);
+  const [review, setReview] = useState(null);
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const planMap = Object.fromEntries(mealPlan.map((p) => [p.id, p]));
   const recipeMap = Object.fromEntries(recipes.map((r) => [r.id, r]));
@@ -90,11 +159,9 @@ function WeekPlan() {
     }
   }
 
-  const sendWeek = async () => {
+  const sendWeek = () => {
     if (!weekIngredients.length) return toast('No planned recipes with ingredients in these days', { tone: 'warn' });
-    if (!(await confirm({ title: 'Add ingredients to Shopping?', message: `From ${plannedRecipes.size} ${plannedRecipes.size === 1 ? 'recipe' : 'recipes'}: ${[...plannedRecipes].join(', ')}. Items already on the list are skipped.`, confirmLabel: 'Add' }))) return;
-    const { added, skipped } = addToShopping(weekIngredients, `for meals from ${shortFmt.format(parseDateStr(week))}`);
-    toast(added ? `🛒 ${added} added to Shopping${skipped ? ` · ${skipped} already there` : ''}` : 'Everything is already on the list');
+    setReview({ ingredients: weekIngredients, label: `for ${[...plannedRecipes].join(', ')}` });
   };
 
   return (
@@ -135,6 +202,7 @@ function WeekPlan() {
       </button>
       {recipes.length === 0 && <p className="hint-text center">Tip: save recipes with their ingredients in the Recipes tab, then plan them here.</p>}
       {pick && <MealPicker {...pick} current={planMap[pick.date]?.[pick.slot]} onClose={() => setPick(null)} />}
+      {review && <ShoppingReview {...review} onClose={() => setReview(null)} />}
     </>
   );
 }
@@ -240,17 +308,89 @@ function Recipes() {
   );
 }
 
+function IngredientsEditor({ rows, setRows }) {
+  const { stores } = useApp();
+  const guess = useStoreGuess();
+  const refs = useRef({});
+  const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const addRow = (focus = true) => {
+    const key = `n${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
+    setRows((rs) => [...rs, { key, product: '', quantity: '', unit: '', storeId: '', storeTouched: false }]);
+    if (focus) setTimeout(() => refs.current[key]?.focus(), 30);
+  };
+  const remove = (key) => setRows((rs) => rs.filter((r) => r.key !== key));
+  return (
+    <div className="ing-editor">
+      {rows.map((r) => (
+        <div key={r.key} className="ing-row">
+          <input
+            ref={(el) => (refs.current[r.key] = el)}
+            className="ing-product"
+            value={r.product}
+            onChange={(e) => update(r.key, { product: e.target.value })}
+            onBlur={() => !r.storeTouched && r.product.trim() && update(r.key, { storeId: guess(r.product) })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addRow();
+              }
+            }}
+            placeholder="Product"
+            aria-label="Ingredient"
+            enterKeyHint="next"
+          />
+          <input className="ing-qty" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} inputMode="decimal" placeholder="Qty" aria-label="Quantity" />
+          <input className="ing-unit" value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value })} list="unit-list-recipe" placeholder="Unit" aria-label="Unit" />
+          <select className="ing-store" value={r.storeId || ''} onChange={(e) => update(r.key, { storeId: e.target.value, storeTouched: true })} aria-label="Store">
+            <option value="">🏪 Store…</option>
+            {stores.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.icon} {st.name}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="icon-btn small" onClick={() => remove(r.key)} aria-label={`Remove ${r.product || 'ingredient'}`}>
+            <X size={15} />
+          </button>
+        </div>
+      ))}
+      <datalist id="unit-list-recipe">
+        {UNIT_SUGGESTIONS.map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+      <button type="button" className="btn ghost small add-ing" onClick={() => addRow()}>
+        <Plus size={15} /> Add ingredient
+      </button>
+    </div>
+  );
+}
+
+const toRows = (ingredients = []) =>
+  ingredients.map((i, idx) => ({ key: `r${idx}`, product: i.product || '', quantity: i.quantity ?? '', unit: i.unit || '', storeId: i.storeId || '', storeTouched: !!i.storeId }));
+
+const fromRows = (rows, guess) =>
+  rows
+    .filter((r) => r.product.trim())
+    .map((r) => {
+      const q = r.quantity === '' || r.quantity == null ? null : Number(String(r.quantity).replace(',', '.'));
+      return { product: r.product.trim(), quantity: Number.isFinite(q) && q > 0 ? q : null, unit: String(r.unit || '').trim() || null, storeId: r.storeId || guess(r.product) || null };
+    });
+
 function RecipeSheet({ recipe, draft, onClose }) {
   const { ctx } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
-  const addToShopping = useShoppingHelper();
-  const [v, setV] = useState(() =>
-    recipe ? { name: recipe.name, ingredients: ingredientsToText(recipe.ingredients), notes: recipe.notes || '', link: recipe.link || '' } : { name: '', ingredients: '', notes: '', link: '', ...draft }
-  );
+  const guess = useStoreGuess();
+  const [v, setV] = useState(() => (recipe ? { name: recipe.name, notes: recipe.notes || '', link: recipe.link || '' } : { name: '', notes: '', link: '', ...draft }));
+  const [rows, setRows] = useState(() => {
+    const r = toRows(recipe?.ingredients);
+    return r.length ? r : [{ key: 'r0', product: '', quantity: '', unit: '', storeId: '', storeTouched: false }];
+  });
+  const [review, setReview] = useState(null);
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e.target.value }));
   const valid = v.name.trim();
-  const data = () => ({ ...v, ingredients: textToIngredients(v.ingredients) });
+  const data = () => ({ ...v, ingredients: fromRows(rows, guess) });
 
   const save = () => {
     if (!valid) return;
@@ -260,10 +400,9 @@ function RecipeSheet({ recipe, draft, onClose }) {
     onClose();
   };
   const shop = () => {
-    const ings = textToIngredients(v.ingredients);
+    const ings = fromRows(rows, guess);
     if (!ings.length) return toast('Add some ingredients first', { tone: 'warn' });
-    const { added, skipped } = addToShopping(ings, `for ${v.name.trim()}`);
-    toast(added ? `🛒 ${added} added to Shopping${skipped ? ` · ${skipped} already there` : ''}` : 'Everything is already on the list');
+    setReview({ ingredients: ings, label: `for ${v.name.trim() || 'a recipe'}` });
   };
   const remove = async () => {
     if (await confirm({ title: `Delete “${recipe.name}”?`, confirmLabel: 'Delete', danger: true })) {
@@ -273,45 +412,49 @@ function RecipeSheet({ recipe, draft, onClose }) {
   };
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={recipe ? 'Recipe' : 'New recipe'}
-      footer={
-        <>
-          {recipe && (
-            <button className="btn ghost danger-text" onClick={remove} aria-label="Delete recipe">
-              <Trash2 size={18} />
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title={recipe ? 'Recipe' : 'New recipe'}
+        footer={
+          <>
+            {recipe && (
+              <button className="btn ghost danger-text" onClick={remove} aria-label="Delete recipe">
+                <Trash2 size={18} />
+              </button>
+            )}
+            <button className="btn ghost" onClick={shop}>
+              <ShoppingCart size={17} /> To Shopping
             </button>
+            <button className="btn primary grow" onClick={save} disabled={!valid}>
+              Save
+            </button>
+          </>
+        }
+      >
+        <div className="form">
+          <Field label="Name">
+            <input value={v.name} onChange={set('name')} placeholder="e.g. Γεμιστά" />
+          </Field>
+          <div className="field">
+            <span className="field-label">Ingredients</span>
+            <IngredientsEditor rows={rows} setRows={setRows} />
+          </div>
+          <Field label="How to make it" hint="Steps, cooking time, tips — write it any way you like.">
+            <textarea className="steps-input" rows={10} value={v.notes} onChange={set('notes')} placeholder={'1. Πλένουμε και αδειάζουμε τις ντομάτες…\n2. Τσιγαρίζουμε το κρεμμύδι…\n3. Ψήνουμε 1 ώρα στους 180°'} />
+          </Field>
+          <Field label="Link (optional)" hint="A video or website with the recipe">
+            <input value={v.link} onChange={set('link')} inputMode="url" placeholder="https://" />
+          </Field>
+          {recipe?.link && (
+            <a className="btn ghost full" href={recipe.link} target="_blank" rel="noreferrer">
+              <ExternalLink size={17} /> Open link
+            </a>
           )}
-          <button className="btn ghost" onClick={shop}>
-            <ShoppingCart size={17} /> To Shopping
-          </button>
-          <button className="btn primary grow" onClick={save} disabled={!valid}>
-            Save
-          </button>
-        </>
-      }
-    >
-      <div className="form">
-        <Field label="Name">
-          <input value={v.name} onChange={set('name')} placeholder="e.g. Γεμιστά" />
-        </Field>
-        <Field label="Ingredients" hint="One per line. Quantity and unit at the end are optional, e.g. “Ντομάτες 1 κιλό”.">
-          <textarea rows={7} value={v.ingredients} onChange={set('ingredients')} placeholder={'Ντομάτες 8\nΠιπεριές 4\nΡύζι 1 πακέτο\nΚιμάς 500 γρ.'} autoFocus={!recipe} />
-        </Field>
-        <Field label="How to make it" hint="Steps, cooking time, tips — write it any way you like.">
-          <textarea className="steps-input" rows={10} value={v.notes} onChange={set('notes')} placeholder={'1. Πλένουμε και αδειάζουμε τις ντομάτες…\n2. Τσιγαρίζουμε το κρεμμύδι…\n3. Ψήνουμε 1 ώρα στους 180°'} />
-        </Field>
-        <Field label="Link (optional)" hint="A video or website with the recipe">
-          <input value={v.link} onChange={set('link')} inputMode="url" placeholder="https://" />
-        </Field>
-        {recipe?.link && (
-          <a className="btn ghost full" href={recipe.link} target="_blank" rel="noreferrer">
-            <ExternalLink size={17} /> Open link
-          </a>
-        )}
-      </div>
-    </Sheet>
+        </div>
+      </Sheet>
+      {review && <ShoppingReview {...review} onClose={() => setReview(null)} />}
+    </>
   );
 }

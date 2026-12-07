@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, Dices, ExternalLink, Heart, MapPin, Pencil, Plus, Settings2, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useApp } from '../store';
-import { Avatar, CheckButton, Chips, Empty, Field, SearchBar, Segmented, Sheet, Toggle, useConfirm, useToast } from '../components/ui';
+import { Avatar, CheckButton, Chips, Empty, Field, SearchBar, Segmented, SelectFilter, Sheet, Toggle, useConfirm, useToast } from '../components/ui';
 import {
   addFavorite,
   addIdea,
@@ -10,14 +10,18 @@ import {
   deleteIdea,
   deleteTogetherCategory,
   FAVORITE_KINDS,
+  favKinds,
+  addFavoriteKind,
+  deleteFavoriteKind,
   seedTogether,
   setIdeaDone,
   updateFavorite,
   updateIdea,
   updateTogetherCategory,
 } from '../actions';
-import { CATEGORY_ICONS, isFoodCategory, mapsUrl, matches, normalize, parseNameArea, suggestCategoryIcon } from '../lib/format';
+import { CATEGORY_ICONS, isFoodCategory, mapsUrl, matches, normalize, parseNameArea, suggestCategoryIcon, suggestStoreIcon } from '../lib/format';
 import { dueLabel, formatDate, parseDateStr, todayStr, toJsDate } from '../lib/dates';
+import { confetti } from '../lib/confetti';
 
 const VIEW_KEY = 'tiktik-together-view';
 
@@ -104,11 +108,12 @@ function Ideas() {
 
   const markDone = (idea) => {
     setIdeaDone(ctx, idea, true);
+    confetti();
     const food = isFoodCategory(catMap[idea.categoryId]);
     toast(`🎉 ${idea.title} — done together!`, {
       duration: 6000,
       action: food
-        ? { label: '★ Favorite', onClick: () => (addFavorite(ctx, { name: idea.title, kind: 'restaurant', notes: idea.notes, link: idea.link }), toast('Added to Favorites')) }
+        ? { label: '★ Favorite', onClick: () => (addFavorite(ctx, { name: idea.title, kinds: ['restaurant'], notes: idea.notes, link: idea.link }), toast('Added to Favorites')) }
         : { label: 'Undo', onClick: () => setIdeaDone(ctx, idea, false) },
     });
   };
@@ -305,7 +310,7 @@ function IdeaSheet({ idea, draft, onClose }) {
             type="button"
             className="btn ghost full"
             onClick={() => {
-              addFavorite(ctx, { name: idea.title, kind: 'restaurant', notes: idea.notes, link: idea.link });
+              addFavorite(ctx, { name: idea.title, kinds: ['restaurant'], notes: idea.notes, link: idea.link });
               toast('Added to Favorites');
             }}
           >
@@ -341,7 +346,7 @@ function CategoriesSheet({ onClose }) {
   };
   const remove = async (c) => {
     const list = ideas.filter((i) => i.categoryId === c.id);
-    if (await confirm({ title: `Delete ${c.name}?`, message: list.length ? `Its ${list.length} ${list.length === 1 ? 'idea' : 'ideas'} will be deleted too.` : undefined, confirmLabel: 'Delete', danger: true })) {
+    if (await confirm({ title: `Delete ${c.name}?`, message: list.length ? list.length === 1 ? 'Its 1 idea will be deleted too.' : `Its ${list.length} ideas will be deleted too.` : undefined, confirmLabel: 'Delete', danger: true })) {
       deleteTogetherCategory(ctx, c, list);
     }
   };
@@ -393,20 +398,41 @@ function CategoriesSheet({ onClose }) {
   );
 }
 
+function useAllKinds() {
+  const { favoriteKinds } = useApp();
+  return useMemo(
+    () => [
+      ...FAVORITE_KINDS,
+      ...[...favoriteKinds].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((k) => ({ id: k.id, label: k.label, icon: k.icon, custom: true, doc: k })),
+    ],
+    [favoriteKinds]
+  );
+}
+
 function Favorites() {
   const { favorites, ctx, memberMap } = useApp();
   const toast = useToast();
+  const allKinds = useAllKinds();
   const [kind, setKind] = useState('all');
+  const [area, setArea] = useState('all');
   const [q, setQ] = useState('');
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState(null);
   const [pick, setPick] = useState(null);
-  const kindMap = Object.fromEntries(FAVORITE_KINDS.map((k) => [k.id, k]));
+  const kindMap = Object.fromEntries(allKinds.map((k) => [k.id, k]));
+  const iconOf = (f) => kindMap[favKinds(f)[0]]?.icon || '⭐';
+
+  const areas = useMemo(() => {
+    const m = {};
+    for (const f of favorites) if (f.area) m[f.area.trim()] = (m[f.area.trim()] || 0) + 1;
+    return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0], 'el'));
+  }, [favorites]);
 
   const counts = {};
-  for (const f of favorites) counts[f.kind] = (counts[f.kind] || 0) + 1;
+  for (const f of favorites) for (const k of favKinds(f)) counts[k] = (counts[k] || 0) + 1;
   const filtered = favorites
-    .filter((f) => kind === 'all' || f.kind === kind)
+    .filter((f) => kind === 'all' || favKinds(f).includes(kind))
+    .filter((f) => area === 'all' || normalize(f.area || '') === normalize(area))
     .filter((f) => matches(q, f.name, f.area, f.cuisine, f.notes))
     .sort((a, b) => a.name.localeCompare(b.name, 'el'));
   const quickKind = kind === 'all' ? 'restaurant' : kind;
@@ -415,7 +441,7 @@ function Favorites() {
     e.preventDefault();
     const parsed = parseNameArea(text);
     if (!parsed.name) return;
-    addFavorite(ctx, { ...parsed, kind: quickKind });
+    addFavorite(ctx, { ...parsed, area: parsed.area || (area !== 'all' ? area : null), kinds: [quickKind] });
     toast(`★ ${parsed.name} saved`);
     setText('');
   };
@@ -427,19 +453,19 @@ function Favorites() {
     setPick(next);
   };
 
-  const chipOptions = [{ id: 'all', label: 'All', count: favorites.length }, ...FAVORITE_KINDS.filter((k) => counts[k.id] || kind === k.id).map((k) => ({ id: k.id, label: k.label, icon: k.icon, count: counts[k.id] || 0 }))];
+  const chipOptions = [{ id: 'all', label: 'All', count: favorites.length }, ...allKinds.filter((k) => counts[k.id] || kind === k.id).map((k) => ({ id: k.id, label: k.label, icon: k.icon, count: counts[k.id] || 0 }))];
 
   return (
     <>
       <form className="quick-add" onSubmit={submit}>
-        <span className="quick-store static">{kindMap[quickKind].icon}</span>
+        <span className="quick-store static">{kindMap[quickKind]?.icon || '⭐'}</span>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, Area" aria-label="Quick add favorite" enterKeyHint="done" />
         {text.trim() ? (
           <button className="quick-btn primary" type="submit" aria-label="Save">
             <Plus size={20} />
           </button>
         ) : (
-          <button className="quick-btn" type="button" onClick={() => setSheet({ draft: { kind: quickKind } })} aria-label="Add with details">
+          <button className="quick-btn" type="button" onClick={() => setSheet({ draft: { kinds: [quickKind], area: area !== 'all' ? area : '' } })} aria-label="Add with details">
             <Pencil size={17} />
           </button>
         )}
@@ -447,17 +473,23 @@ function Favorites() {
 
       {favorites.length > 0 && <Chips options={chipOptions} value={kind} onChange={(k) => (setKind(k), setPick(null))} />}
       {favorites.length > 0 && (
-        <div className="toolbar">
-          <SearchBar value={q} onChange={setQ} placeholder="Search" />
+        <div className="filters">
+          <SelectFilter
+            value={area}
+            onChange={(a) => (setArea(a), setPick(null))}
+            icon={<MapPin size={15} />}
+            options={[{ id: 'all', label: 'All areas' }, ...areas.map(([a, n]) => ({ id: a, label: `${a} (${n})` }))]}
+          />
           <button className="btn small surprise" onClick={surprise} disabled={!filtered.length}>
             <Dices size={17} /> Pick for us
           </button>
         </div>
       )}
+      {favorites.length > 6 && <SearchBar value={q} onChange={setQ} placeholder="Search name, cuisine, notes" />}
 
       {pick && (
         <div className="pick-card">
-          <span className="pick-emoji">{kindMap[pick.kind]?.icon || '⭐'}</span>
+          <span className="pick-emoji">{iconOf(pick)}</span>
           <div className="grow">
             <span className="pick-label">How about…</span>
             <strong>{pick.name}</strong>
@@ -475,15 +507,25 @@ function Favorites() {
       {favorites.length === 0 ? (
         <Empty icon={<Star size={34} />} title="Your favorite places" text="Save the restaurants, cafés and bars you love, so next time you just open the list. Type “Name, Area” above." />
       ) : filtered.length === 0 ? (
-        <Empty icon={<Star size={34} />} title="No matches" text="Try a different search." />
+        <Empty icon={<Star size={34} />} title="No matches" text="Try a different category or area." />
       ) : (
         <ul className="list">
           {filtered.map((f) => (
             <li key={f.id} className="row" onClick={() => setSheet({ fav: f })}>
-              <span className="row-emoji">{kindMap[f.kind]?.icon || '⭐'}</span>
+              <span className="row-emoji">{iconOf(f)}</span>
               <div className="row-main">
                 <div className="row-title">{f.name}</div>
-                {(f.area || f.cuisine || f.notes) && <div className="row-meta">{[f.area, f.cuisine, f.notes].filter(Boolean).join(' · ')}</div>}
+                <div className="row-meta">
+                  {favKinds(f)
+                    .map((k) => kindMap[k])
+                    .filter(Boolean)
+                    .map((k) => (
+                      <span key={k.id} className="tag muted">
+                        {k.icon} {k.label}
+                      </span>
+                    ))}
+                  {[f.area, f.cuisine].filter(Boolean).length > 0 && <span>{[f.area, f.cuisine].filter(Boolean).join(' · ')}</span>}
+                </div>
               </div>
               <Avatar member={memberMap[f.addedBy]} size={20} />
               <a className="icon-btn" href={f.link || mapsUrl(f.name, f.area)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`Open ${f.name} in maps`}>
@@ -494,7 +536,7 @@ function Favorites() {
         </ul>
       )}
 
-      <button className="fab" onClick={() => setSheet({ draft: { kind: quickKind } })} aria-label="Add favorite">
+      <button className="fab" onClick={() => setSheet({ draft: { kinds: [quickKind], area: area !== 'all' ? area : '' } })} aria-label="Add favorite">
         <Plus size={26} />
       </button>
       {sheet && <FavoriteSheet fav={sheet.fav} draft={sheet.draft} onClose={() => setSheet(null)} />}
@@ -503,14 +545,44 @@ function Favorites() {
 }
 
 function FavoriteSheet({ fav, draft, onClose }) {
-  const { ctx, favorites } = useApp();
+  const { ctx, favorites, favoriteKinds, favorites: all } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
-  const [v, setV] = useState(() => (fav ? { ...fav, area: fav.area || '', cuisine: fav.cuisine || '', notes: fav.notes || '', link: fav.link || '' } : { name: '', kind: 'restaurant', area: '', cuisine: '', notes: '', link: '', ...draft }));
+  const allKinds = useAllKinds();
+  const [v, setV] = useState(() =>
+    fav
+      ? { name: fav.name, kinds: favKinds(fav), area: fav.area || '', cuisine: fav.cuisine || '', notes: fav.notes || '', link: fav.link || '' }
+      : { name: '', kinds: ['restaurant'], area: '', cuisine: '', notes: '', link: '', ...draft }
+  );
+  const [newKind, setNewKind] = useState(null);
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e?.target ? e.target.value : e }));
-  const valid = v.name?.trim();
+  const valid = v.name?.trim() && v.kinds.length;
   const areas = useMemo(() => [...new Set(favorites.map((f) => f.area).filter(Boolean))], [favorites]);
   const cuisines = useMemo(() => [...new Set(favorites.map((f) => f.cuisine).filter(Boolean))], [favorites]);
+
+  const toggleKind = (id) => setV((p) => ({ ...p, kinds: p.kinds.includes(id) ? p.kinds.filter((k) => k !== id) : [...p.kinds, id] }));
+
+  const createKind = (e) => {
+    e?.preventDefault();
+    const label = (newKind || '').trim();
+    if (!label) return setNewKind(null);
+    const existing = allKinds.find((k) => normalize(k.label) === normalize(label));
+    if (existing) {
+      if (!v.kinds.includes(existing.id)) toggleKind(existing.id);
+    } else {
+      const id = addFavoriteKind(ctx, label, suggestCategoryIcon(label) === '⭐' ? suggestStoreIcon(label) : suggestCategoryIcon(label), favoriteKinds.length);
+      setV((p) => ({ ...p, kinds: [...p.kinds, id] }));
+    }
+    setNewKind(null);
+  };
+
+  const removeKind = async (k) => {
+    const used = all.filter((f) => favKinds(f).includes(k.id)).length;
+    if (await confirm({ title: `Delete category ${k.label}?`, message: used ? used === 1 ? '1 place keeps its other categories.' : `${used} places keep their other categories.` : undefined, confirmLabel: 'Delete', danger: true })) {
+      deleteFavoriteKind(ctx, k.doc);
+      setV((p) => ({ ...p, kinds: p.kinds.filter((x) => x !== k.id) }));
+    }
+  };
 
   const save = (e) => {
     e?.preventDefault();
@@ -550,14 +622,38 @@ function FavoriteSheet({ fav, draft, onClose }) {
           <input value={v.name} onChange={set('name')} autoFocus={!fav} placeholder="e.g. Σαλέ" />
         </Field>
         <div className="field">
-          <span className="field-label">Type</span>
+          <span className="field-label">Categories (pick one or more)</span>
           <div className="store-picker">
-            {FAVORITE_KINDS.map((k) => (
-              <button type="button" key={k.id} className={`chip ${v.kind === k.id ? 'active' : ''}`} onClick={() => set('kind')(k.id)}>
-                <span className="chip-icon">{k.icon}</span>
-                {k.label}
-              </button>
+            {allKinds.map((k) => (
+              <span key={k.id} className="chip-wrap">
+                <button type="button" className={`chip ${v.kinds.includes(k.id) ? 'active' : ''}`} onClick={() => toggleKind(k.id)} aria-pressed={v.kinds.includes(k.id)}>
+                  <span className="chip-icon">{k.icon}</span>
+                  {k.label}
+                </button>
+                {k.custom && (
+                  <button type="button" className="chip-x" onClick={() => removeKind(k)} aria-label={`Delete category ${k.label}`}>
+                    ×
+                  </button>
+                )}
+              </span>
             ))}
+            {newKind === null ? (
+              <button type="button" className="chip dashed" onClick={() => setNewKind('')}>
+                <Plus size={14} /> New category
+              </button>
+            ) : (
+              <span className="new-kind">
+                <input
+                  value={newKind}
+                  onChange={(e) => setNewKind(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && createKind(e)}
+                  onBlur={createKind}
+                  placeholder="e.g. Καφέ-μπαρ"
+                  autoFocus
+                  aria-label="New category name"
+                />
+              </span>
+            )}
           </div>
         </div>
         <div className="field-row">

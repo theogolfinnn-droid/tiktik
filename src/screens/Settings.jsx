@@ -8,6 +8,7 @@ import { DEFAULT_NOTIFICATIONS, updateHouseholdName, updateMemberInfo, updateNot
 import { currentSubscription, disablePush, enablePush, isIOS, isStandalone, pushSupport } from '../lib/push';
 import { formatDateTime } from '../lib/dates';
 import { useTheme } from '../theme';
+import { lang, setLang } from '../i18n';
 
 const COLORS = ['#6366f1', '#f97316', '#0ea5e9', '#ec4899', '#10b981', '#8b5cf6', '#ef4444', '#eab308'];
 
@@ -159,10 +160,22 @@ export default function Settings() {
           {status}
         </div>
         <p className="muted small">
-          Connection: {syncInfo.online ? 'online' : 'offline'}
+          Connection: {syncInfo.online ? __t('online') : __t('offline')}
           {syncInfo.lastSynced ? ` · last synced ${formatDateTime(syncInfo.lastSynced)}` : ''}
         </p>
         {syncInfo.lastError && <p className="notice warn">Last error: {syncInfo.lastError.message}</p>}
+      </section>
+
+      <section className="card">
+        <h3>🌍 Language</h3>
+        <Segmented
+          options={[
+            { id: 'el', label: 'Ελληνικά' },
+            { id: 'en', label: 'English' },
+          ]}
+          value={lang}
+          onChange={(l) => l !== lang && setLang(l)}
+        />
       </section>
 
       <section className="card">

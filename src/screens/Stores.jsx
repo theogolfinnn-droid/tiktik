@@ -170,7 +170,7 @@ function DeleteStoreSheet({ store, onClose }) {
       }
     >
       <p className="sheet-text">
-        {used.length} {used.length === 1 ? 'product uses' : 'products use'} this store ({pending} still to buy, {used.length - pending} in history). Choose where to move them so nothing gets lost.
+        {used.length === 1 ? `1 product uses this store (${pending} still to buy, ${used.length - pending} in history). Choose where to move it so nothing gets lost.` : `${used.length} products use this store (${pending} still to buy, ${used.length - pending} in history). Choose where to move them so nothing gets lost.`}
       </p>
       <div className="store-picker">
         {others.map((s) => (

@@ -71,7 +71,7 @@ export default function Completed() {
                     <div className="row-main">
                       <div className="row-title">{c.task}</div>
                       <div className="row-meta">
-                        {[by ? `by ${by.uid === ctx.uid ? 'you' : by.name}` : null, d ? formatTime(d) : null, freq && freq.id !== 'once' ? freq.label : null].filter(Boolean).join(' · ')}
+                        {[by ? `by ${by.uid === ctx.uid ? __t('you') : by.name}` : null, d ? formatTime(d) : null, freq && freq.id !== 'once' ? freq.label : null].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <Avatar member={by} size={22} />

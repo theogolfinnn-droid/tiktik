@@ -83,7 +83,7 @@ export default function Purchased() {
         <PeriodFilter period={period} setPeriod={setPeriod} custom={custom} setCustom={setCustom} />
       </div>
       <p className="result-count">
-        {filtered.length} {filtered.length === 1 ? 'purchase' : 'purchases'}
+        {filtered.length === 1 ? '1 purchase' : `${filtered.length} purchases`}
       </p>
 
       {filtered.length === 0 ? (
@@ -103,7 +103,7 @@ export default function Purchased() {
                     <div className="row-main">
                       <div className="row-title">{item.product}</div>
                       <div className="row-meta">
-                        {[formatQty(item), s?.name, buyerM ? `by ${buyerM.uid === ctx.uid ? 'you' : buyerM.name}` : null, d ? formatTime(d) : null].filter(Boolean).join(' · ')}
+                        {[formatQty(item), s?.name, buyerM ? `by ${buyerM.uid === ctx.uid ? __t('you') : buyerM.name}` : null, d ? formatTime(d) : null].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <Avatar member={buyerM} size={22} />

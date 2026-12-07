@@ -1,4 +1,4 @@
-import { inRange, parseDateStr, toDateStr, toJsDate, todayStr } from './dates.js';
+import { inRange, LOCALE, parseDateStr, toDateStr, toJsDate, todayStr } from './dates.js';
 
 const countBy = (list, keyFn) => {
   const out = {};
@@ -63,8 +63,8 @@ function weekStart(d) {
   return x;
 }
 
-const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short' });
-const dayFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const monthFmt = new Intl.DateTimeFormat(LOCALE, { month: 'short' });
+const dayFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 
 export function timeBuckets(dates, mode, range, now = new Date(), maxBuckets = 12) {
   const valid = dates.filter(Boolean);

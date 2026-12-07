@@ -50,9 +50,17 @@ export function nextWeekday(target, today = todayStr()) {
   return addDays(today, diff);
 }
 
-const shortDate = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const longDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+export const LOCALE = (() => {
+  try {
+    return typeof localStorage !== 'undefined' && (localStorage.getItem('tiktik-lang') || 'el') === 'el' ? 'el-GR' : 'en-GB';
+  } catch {
+    return 'en-GB';
+  }
+})();
+
+const shortDate = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+const longDate = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+const time = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
 export function dueLabel(dueDate, today = todayStr()) {
   if (!dueDate) return { text: 'No date', tone: 'muted' };

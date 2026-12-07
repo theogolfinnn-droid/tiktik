@@ -38,7 +38,7 @@ export default function ChoreSheet({ open, onClose, chore }) {
         notes: chore.notes || '',
       });
     } else {
-      setV({ task: '', assign: 'me', dueDate: todayStr(), frequency: 'once', completed: false, notes: '' });
+      setV({ task: '', assign: 'me', dueDate: '', frequency: 'once', completed: false, notes: '' });
     }
   }, [open, chore]);
 
@@ -121,23 +121,23 @@ export default function ChoreSheet({ open, onClose, chore }) {
         <div className="field">
           <span className="field-label">Due date</span>
           <div className="store-picker">
-            {quickDates.map((d) => (
-              <button type="button" key={d.label} className={`chip ${v.dueDate === d.id ? 'active' : ''}`} onClick={() => set('dueDate')(d.id)}>
-                {d.label}
-              </button>
-            ))}
             {v.frequency === 'once' && (
               <button type="button" className={`chip ${!v.dueDate ? 'active' : ''}`} onClick={() => set('dueDate')('')}>
                 No date
               </button>
             )}
+            {quickDates.map((d) => (
+              <button type="button" key={d.label} className={`chip ${v.dueDate === d.id ? 'active' : ''}`} onClick={() => set('dueDate')(d.id)}>
+                {d.label}
+              </button>
+            ))}
           </div>
           <input type="date" value={v.dueDate || ''} onChange={set('dueDate')} aria-label="Due date" />
         </div>
         <div className="field">
           <span className="field-label">Frequency</span>
           <Segmented options={FREQUENCIES} value={v.frequency} onChange={set('frequency')} />
-          {v.frequency !== 'once' && <span className="field-hint">When completed, the next one is created automatically.</span>}
+          {v.frequency !== 'once' && <span className="field-hint">When completed, the next one is created automatically.{!v.dueDate ? ' It starts today unless you pick a date.' : ''}</span>}
         </div>
         {chore && <Toggle label="Completed" checked={v.completed} onChange={set('completed')} />}
         <Field label="Notes">

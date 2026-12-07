@@ -20,8 +20,10 @@ import Together from './screens/Together';
 import MyList from './screens/MyList';
 import Meals from './screens/Meals';
 import Owed from './screens/Owed';
+import Wheel from './screens/Wheel';
+import Today from './screens/Today';
 
-const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed };
+const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed, wheel: Wheel, today: Today };
 
 function Splash() {
   return (

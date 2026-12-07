@@ -1,0 +1,218 @@
+import { useMemo } from 'react';
+import { CalendarDays, ChevronRight, ClipboardList, HandCoins, Moon, ShoppingCart, Soup, Sparkles, Trophy, UtensilsCrossed } from 'lucide-react';
+import { useApp } from '../store';
+import { Avatar, CheckButton, useToast } from '../components/ui';
+import { completeChore, restoreChore } from '../actions';
+import { addDays, daysBetween, dueLabel, LOCALE, parseDateStr, todayStr, toDateStr, toJsDate } from '../lib/dates';
+import { money } from './Owed';
+import { confetti } from '../lib/confetti';
+
+const go = (r) => {
+  window.location.hash = `/${r}`;
+};
+
+function greeting(h) {
+  if (h < 5) return 'Good night';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function emojiFor(h) {
+  if (h < 5 || h >= 21) return '🌙';
+  if (h < 12) return '☀️';
+  if (h < 18) return '🌤️';
+  return '🌆';
+}
+
+export default function Today() {
+  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap } = useApp();
+  const toast = useToast();
+  const now = new Date();
+  const today = todayStr();
+  const hour = now.getHours();
+  const longDate = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+
+  const dueChores = chores
+    .filter((c) => !c.completed && c.dueDate && c.dueDate <= today)
+    .sort((a, b) => {
+      const mine = (c) => ((c.assignees || []).includes(uid) ? 0 : 1);
+      return mine(a) - mine(b) || a.dueDate.localeCompare(b.dueDate);
+    });
+  const mineCount = dueChores.filter((c) => (c.assignees || []).includes(uid) || !(c.assignees || []).length).length;
+
+  const pending = items.filter((i) => !i.purchased);
+  const byStore = stores.map((s) => ({ ...s, count: pending.filter((i) => i.storeId === s.id).length })).filter((s) => s.count);
+
+  const plan = mealPlan.find((p) => p.id === today);
+  const meals = [
+    { id: 'lunch', label: 'Lunch', Icon: Soup, meal: plan?.lunch },
+    { id: 'dinner', label: 'Dinner', Icon: Moon, meal: plan?.dinner },
+  ];
+
+  const net = debts.filter((d) => !d.settled).reduce((sum, d) => sum + (d.to === uid ? d.amount : d.from === uid ? -d.amount : 0), 0);
+
+  const catMap = Object.fromEntries(togetherCats.map((c) => [c.id, c]));
+  const nextPlans = ideas
+    .filter((i) => !i.done && i.date && i.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 2);
+
+  const race = useMemo(() => {
+    const d = parseDateStr(today);
+    const monday = addDays(today, -((d.getDay() + 6) % 7));
+    const start = parseDateStr(monday);
+    const counts = members.map((m) => ({
+      ...m,
+      count: chores.filter((c) => c.completed && c.completedBy === m.uid && toJsDate(c.completedAt) >= start).length,
+    }));
+    const max = Math.max(0, ...counts.map((c) => c.count));
+    const leaders = counts.filter((c) => c.count === max && max > 0);
+    return { counts, max, leader: leaders.length === 1 ? leaders[0] : null };
+  }, [chores, members, today]);
+
+  const done = (c) => {
+    const nextId = completeChore(ctx, c);
+    confetti({ count: 90 });
+    toast(`${c.task} done`, { action: { label: 'Undo', onClick: () => restoreChore(ctx, { ...c, nextId }, chores) } });
+  };
+
+  const summary = [];
+  if (mineCount) summary.push(mineCount === 1 ? '1 chore for you today' : `${mineCount} chores for you today`);
+  if (pending.length) summary.push(pending.length === 1 ? '1 thing to buy' : `${pending.length} things to buy`);
+
+  return (
+    <div className="screen today">
+      <section className="hero">
+        <div className="hero-top">
+          <span className="hero-emoji">{emojiFor(hour)}</span>
+          <div>
+            <h2>
+              {greeting(hour)}, {me?.name}
+            </h2>
+            <p className="hero-date">{longDate}</p>
+          </div>
+        </div>
+        <p className="hero-summary">{summary.length ? summary.join(' · ') : 'Nothing pressing today. Enjoy it! ✨'}</p>
+      </section>
+
+      <section className="card tcard" onClick={() => go('meals')}>
+        <div className="tcard-head">
+          <UtensilsCrossed size={18} />
+          <h3>On the menu today</h3>
+          <ChevronRight size={18} className="tcard-go" />
+        </div>
+        <div className="today-meals">
+          {meals.map(({ id, label, Icon, meal }) => (
+            <div key={id} className={`today-meal ${meal ? 'filled' : ''}`}>
+              <Icon size={15} />
+              <span className="muted small">{label}</span>
+              <strong>{meal ? meal.title : '—'}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card tcard">
+        <div className="tcard-head" onClick={() => go('chores')}>
+          <ClipboardList size={18} />
+          <h3>Chores for today</h3>
+          <ChevronRight size={18} className="tcard-go" />
+        </div>
+        {dueChores.length === 0 ? (
+          <p className="tcard-empty">All clear for today 🎉</p>
+        ) : (
+          <ul className="mini-list">
+            {dueChores.slice(0, 6).map((c) => {
+              const due = dueLabel(c.dueDate, today);
+              return (
+                <li key={c.id}>
+                  <CheckButton checked={false} onClick={() => done(c)} label={`Complete ${c.task}`} tone={due.tone === 'danger' ? 'danger' : ''} />
+                  <span className="grow mini-title">{c.task}</span>
+                  {due.tone === 'danger' && <span className="tag danger">{due.text}</span>}
+                  <span className="avatars">
+                    {(c.assignees || []).map((id) => (
+                      <Avatar key={id} member={memberMap[id]} size={20} />
+                    ))}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <div className="tgrid">
+        <section className="card tcard compact" onClick={() => go('shopping')}>
+          <div className="tcard-head">
+            <ShoppingCart size={18} />
+            <h3>Shopping</h3>
+          </div>
+          <strong className="big-number">{pending.length}</strong>
+          <div className="store-dots">
+            {byStore.slice(0, 4).map((s) => (
+              <span key={s.id} title={s.name}>
+                {s.icon} {s.count}
+              </span>
+            ))}
+            {!byStore.length && <span className="muted small">Nothing to buy</span>}
+          </div>
+        </section>
+
+        <section className="card tcard compact" onClick={() => go('owed')}>
+          <div className="tcard-head">
+            <HandCoins size={18} />
+            <h3>Owed</h3>
+          </div>
+          <strong className={`big-number ${net > 0 ? 'plus' : net < 0 ? 'minus' : ''}`}>{money(Math.abs(net))}</strong>
+          <span className="muted small">{!partner ? '—' : net === 0 ? 'All square' : net > 0 ? `${partner.name} owes you` : `You owe ${partner.name}`}</span>
+        </section>
+      </div>
+
+      {nextPlans.length > 0 && (
+        <section className="card tcard" onClick={() => go('together')}>
+          <div className="tcard-head">
+            <Sparkles size={18} />
+            <h3>Coming up together</h3>
+            <ChevronRight size={18} className="tcard-go" />
+          </div>
+          <ul className="mini-list">
+            {nextPlans.map((i) => {
+              const days = daysBetween(today, i.date);
+              return (
+                <li key={i.id}>
+                  <span className="mini-emoji">{catMap[i.categoryId]?.icon || '⭐'}</span>
+                  <span className="grow mini-title">{i.title}</span>
+                  <span className="tag info">
+                    <CalendarDays size={11} /> {days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `in ${days} days`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {members.length > 1 && (
+        <section className="card tcard race">
+          <div className="tcard-head">
+            <Trophy size={18} />
+            <h3>This week's chore champion</h3>
+          </div>
+          {race.counts.map((m) => (
+            <div key={m.uid} className="race-row">
+              <span className="race-name">
+                <Avatar member={m} size={24} /> {m.name} {race.leader?.uid === m.uid && <span className="crown">👑</span>}
+              </span>
+              <span className="race-track">
+                <span className="race-fill" style={{ width: `${race.max ? (m.count / race.max) * 100 : 0}%`, background: m.color }} />
+              </span>
+              <strong className="race-count">{m.count}</strong>
+            </div>
+          ))}
+          <p className="muted small race-note">{race.max === 0 ? 'No chores completed yet this week. Who starts?' : race.leader ? (race.leader.uid === uid ? 'You are in the lead!' : `${race.leader.name} is in the lead!`) : "It's a tie!"}</p>
+        </section>
+      )}
+    </div>
+  );
+}

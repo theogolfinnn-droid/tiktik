@@ -4,6 +4,7 @@ import { useApp } from '../store';
 import { Avatar, CheckButton, Empty, Field, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
 import { addDebt, deleteDebt, setDebtsSettled, updateDebt } from '../actions';
 import { formatDate, toJsDate } from '../lib/dates';
+import { confetti } from '../lib/confetti';
 
 export const money = (n) => `€${(Number(n) || 0).toFixed(2).replace(/\.00$/, '')}`;
 
@@ -48,6 +49,7 @@ export default function Owed() {
   const settleAll = async () => {
     if (await confirm({ title: 'Settle up everything?', message: `All ${open.length} open entries will be marked as paid.`, confirmLabel: 'Settle up' })) {
       setDebtsSettled(ctx, open, true);
+      confetti();
       toast('All settled 🎉');
     }
   };

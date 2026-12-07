@@ -17,6 +17,8 @@ import {
   ListTodo,
   UtensilsCrossed,
   HandCoins,
+  Dices,
+  Sun,
 } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar } from './ui';
@@ -24,12 +26,14 @@ import { todayStr } from '../lib/dates';
 import { isOverdue } from '../lib/analytics';
 
 export const ROUTES = {
+  today: { title: 'Today', icon: Sun },
   shopping: { title: 'Shopping', icon: ShoppingCart },
   chores: { title: 'Household Chores', icon: ClipboardList },
   together: { title: 'Together', icon: Heart },
   mylist: { title: 'My List', icon: ListTodo },
   meals: { title: 'Meals', icon: UtensilsCrossed },
   owed: { title: 'Owed', icon: HandCoins },
+  wheel: { title: 'Spin the wheel', icon: Dices },
   purchased: { title: 'Purchased', icon: History },
   completed: { title: 'Completed Chores', icon: CheckCheck },
   stores: { title: 'Manage Stores', icon: Store },
@@ -38,12 +42,12 @@ export const ROUTES = {
   settings: { title: 'Settings', icon: Settings },
 };
 
-const DRAWER = ['meals', 'owed', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
+const DRAWER = ['meals', 'owed', 'wheel', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
 
 export function useRoute() {
   const read = () => {
     const r = window.location.hash.replace(/^#\/?/, '');
-    return ROUTES[r] ? r : 'shopping';
+    return ROUTES[r] ? r : 'today';
   };
   const [route, setRoute] = useState(read);
   useEffect(() => {
@@ -89,10 +93,11 @@ export function Shell({ route, go, children }) {
   const myTodos = todos.filter((t) => !t.done).length;
   const ideasCount = ideas.filter((i) => !i.done).length;
   const tabs = [
+    { id: 'today', label: 'Today', Icon: Sun, badge: 0 },
     { id: 'shopping', label: 'Shopping', Icon: ShoppingCart, badge: pendingItems },
     { id: 'chores', label: 'Chores', Icon: ClipboardList, badge: myPending, danger: overdue > 0 },
     { id: 'together', label: 'Together', Icon: Heart, badge: 0 },
-    { id: 'mylist', label: 'My List', Icon: ListTodo, badge: myTodos },
+    { id: 'mylist', label: 'Mine', Icon: ListTodo, badge: myTodos },
   ];
 
   useEffect(() => setDrawer(false), [route]);
@@ -141,7 +146,7 @@ export function Shell({ route, go, children }) {
               {partner ? <Avatar member={partner} size={30} /> : <span className="muted small">Partner not joined yet</span>}
             </div>
             <div className="drawer-section">
-              {['shopping', 'chores', 'together', 'mylist'].map((r) => (
+              {['today', 'shopping', 'chores', 'together', 'mylist'].map((r) => (
                 <DrawerLink key={r} r={r} route={route} go={go} />
               ))}
             </div>
