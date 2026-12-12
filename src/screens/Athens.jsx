@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Film, Heart, Loader2, Music, RefreshCw, Theater, Trophy } from 'lucide-react';
+import { CalendarDays, Clapperboard, ExternalLink, Film, Heart, Loader2, MapPin, Music, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
 import { auth } from '../firebase';
 import { recipeAiUrl } from '../config';
 import { useApp } from '../store';
-import { Chips, Empty, Segmented, useToast } from '../components/ui';
+import { Chips, Empty, SearchBar, Segmented, SelectFilter, useToast } from '../components/ui';
 import { addIdea } from '../actions';
 import { LOCALE, addDays, todayStr } from '../lib/dates';
 
@@ -65,6 +65,169 @@ function useAthens() {
   return { data, busy, error, load };
 }
 
+const norm = (t) => String(t || '').toLocaleLowerCase('el').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9α-ω]/g, '');
+
+function useCinemaFilter(kind, id) {
+  const [state, setState] = useState({ key: '', data: null, busy: false, error: false });
+  const key = id && id !== 'all' ? `${kind}:${id}` : '';
+  useEffect(() => {
+    if (!key) return setState({ key: '', data: null, busy: false, error: false });
+    let alive = true;
+    setState({ key, data: null, busy: true, error: false });
+    (async () => {
+      try {
+        const token = await auth.currentUser.getIdToken();
+        const res = await fetch(`${athensUrl}/cinema?kind=${kind}&id=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } });
+        const d = await res.json();
+        if (!res.ok) throw new Error();
+        if (alive) setState({ key, data: { links: new Set(d.links), titles: new Set((d.titles || []).map(norm)) }, busy: false, error: false });
+      } catch {
+        if (alive) setState({ key, data: null, busy: false, error: true });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return state;
+}
+
+const inFilter = (f, film) => !f.data || f.data.links.has(film.link) || f.data.titles.has(norm(film.title));
+
+const WHEN = [
+  { id: 'all', label: 'Any day' },
+  { id: 'today', label: 'Today' },
+  { id: 'tomorrow', label: 'Tomorrow' },
+  { id: 'weekend', label: 'This weekend' },
+  { id: 'week', label: 'Next 7 days' },
+];
+
+function whenDays(when, today) {
+  if (when === 'today') return [today];
+  if (when === 'tomorrow') return [addDays(today, 1)];
+  if (when === 'week') return Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  if (when === 'weekend') {
+    const [y, m, d] = today.split('-').map(Number);
+    const dow = new Date(y, m - 1, d).getDay();
+    const toSat = (6 - dow + 7) % 7;
+    const sat = dow === 0 ? addDays(today, -1) : addDays(today, toSat);
+    return [sat, addDays(sat, 1)].filter((x) => x >= today);
+  }
+  return null;
+}
+
+function Theatre({ data, save }) {
+  const today = todayStr();
+  const [which, setWhich] = useState('all');
+  const [genre, setGenre] = useState('all');
+  const [city, setCity] = useState('all');
+  const [when, setWhen] = useState('all');
+  const [tag, setTag] = useState('all');
+  const [q, setQ] = useState('');
+  const f = data.theatreFilters || { genre: [], city: [], tag: [] };
+  const plays = data.theatre || [];
+  const days = whenDays(when, today);
+  const shown = plays.filter(
+    (p) =>
+      (which === 'all' || p.new) &&
+      (genre === 'all' || p.genres?.includes(genre)) &&
+      (city === 'all' || p.cities?.includes(city)) &&
+      (tag === 'all' || p.tags?.includes(tag)) &&
+      (!days || p.days?.some((d) => days.includes(d))) &&
+      (!q || norm(`${p.title} ${p.venue}`).includes(norm(q)))
+  );
+  const nameOf = (list, id) => list.find((x) => x.id === id)?.name;
+  return (
+    <>
+      <Chips
+        options={[
+          { id: 'all', label: 'All', count: plays.length },
+          { id: 'new', label: 'New shows', count: plays.filter((p) => p.new).length },
+        ]}
+        value={which}
+        onChange={setWhich}
+      />
+      <div className="filters athens-filters">
+        {f.genre?.length > 0 && <SelectFilter value={genre} onChange={setGenre} icon={<Theater size={15} />} options={[{ id: 'all', label: 'Any genre' }, ...f.genre.map((x) => ({ id: x.id, label: x.name }))]} />}
+        {f.city?.length > 0 && <SelectFilter value={city} onChange={setCity} icon={<MapPin size={15} />} options={[{ id: 'all', label: 'Any area' }, ...f.city.map((x) => ({ id: x.id, label: x.name }))]} />}
+        <SelectFilter value={when} onChange={setWhen} icon={<CalendarDays size={15} />} options={WHEN} />
+        {f.tag?.length > 0 && <SelectFilter value={tag} onChange={setTag} icon={<Tag size={15} />} options={[{ id: 'all', label: 'Any tag' }, ...f.tag.map((x) => ({ id: x.id, label: x.name }))]} />}
+      </div>
+      {plays.length > 10 && <SearchBar value={q} onChange={setQ} placeholder="Search title or theatre" />}
+      {shown.length ? (
+        <ul className="list">
+          {shown.map((p, i) => (
+            <Row
+              key={p.link || i}
+              title={p.title}
+              meta={[p.new ? __t('New') : null, p.venue, p.dates].filter(Boolean).join(' · ')}
+              sub={(p.genres || []).map((g) => nameOf(f.genre, g)).filter(Boolean).join(', ')}
+              link={p.link}
+              onSave={() => save({ title: p.title, notes: [p.venue, p.dates].filter(Boolean).join(' · ') || null, link: p.link }, 'theatre', 'Θέατρο')}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Empty icon={<Theater size={34} />} title="No plays found" text="Try other filters." />
+      )}
+    </>
+  );
+}
+
+function Cinema({ data, save }) {
+  const [which, setWhich] = useState('all');
+  const [category, setCategory] = useState('all');
+  const [place, setPlace] = useState('all');
+  const [area, setArea] = useState('all');
+  const [q, setQ] = useState('');
+  const f = data.cinemaFilters || { category: [], place: [], area: [] };
+  const films = data.cinema || [];
+  const fc = useCinemaFilter('category', category);
+  const fp = useCinemaFilter('place', place);
+  const fa = useCinemaFilter('area', area);
+  const busy = fc.busy || fp.busy || fa.busy;
+  const failed = fc.error || fp.error || fa.error;
+  const shown = films.filter((m) => (which === 'all' || m.new) && inFilter(fc, m) && inFilter(fp, m) && inFilter(fa, m) && (!q || norm(`${m.title} ${m.original}`).includes(norm(q))));
+  return (
+    <>
+      <Chips
+        options={[
+          { id: 'all', label: 'All', count: films.length },
+          { id: 'new', label: 'New films', count: films.filter((m) => m.new).length },
+        ]}
+        value={which}
+        onChange={setWhich}
+      />
+      <div className="filters athens-filters">
+        {f.category?.length > 0 && <SelectFilter value={category} onChange={setCategory} icon={<Clapperboard size={15} />} options={[{ id: 'all', label: 'Any category' }, ...f.category.map((x) => ({ id: x.id, label: x.name }))]} />}
+        {f.place?.length > 0 && <SelectFilter value={place} onChange={setPlace} icon={<Film size={15} />} options={[{ id: 'all', label: 'Any cinema' }, ...f.place.map((x) => ({ id: x.id, label: x.name }))]} />}
+        {f.area?.length > 0 && <SelectFilter value={area} onChange={setArea} icon={<MapPin size={15} />} options={[{ id: 'all', label: 'Any area' }, ...f.area.map((x) => ({ id: x.id, label: x.name }))]} />}
+      </div>
+      {films.length > 10 && <SearchBar value={q} onChange={setQ} placeholder="Search film" />}
+      {failed && <p className="notice warn">{__t('Something went wrong. Try again.')}</p>}
+      {busy ? (
+        <div className="athens-loading">
+          <Loader2 size={22} className="spin" /> Looking at what's on…
+        </div>
+      ) : shown.length ? (
+        <ul className="list">
+          {shown.map((m, i) => (
+            <Row
+              key={m.link || i}
+              title={m.original ? `${m.title} · ${m.original}` : m.title}
+              meta={[m.new ? __t('New this week') : null, m.genre].filter(Boolean).join(' · ')}
+              link={m.link}
+              onSave={() => save({ title: m.title, notes: m.genre || null, link: m.link }, 'movies', 'Ταινίες')}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Empty icon={<Film size={34} />} title="No films found" text="Try other filters." />
+      )}
+    </>
+  );
+}
+
 function Row({ title, meta, sub, link, onSave }) {
   return (
     <li className="row athens-row">
@@ -110,7 +273,7 @@ export default function Athens() {
   const shownMusic = day === 'all' ? music : music.filter((e) => e.date === day);
 
   const matches = useMemo(
-    () => (data?.matches || []).filter((m) => m.date >= today && (sport === 'all' || m.sport === sport) && (!onlyTop || m.top)),
+    () => (data?.matches || []).filter((m) => m.date >= today && m.date <= addDays(today, 7) && (sport === 'all' || m.sport === sport) && (!onlyTop || m.top)),
     [data, today, sport, onlyTop]
   );
   const matchDays = [...new Set(matches.map((m) => m.date))].sort();
@@ -166,42 +329,9 @@ export default function Athens() {
         </>
       )}
 
-      {data && tab === 'theatre' &&
-        (data.theatre?.length ? (
-          <ul className="list">
-            {data.theatre.map((p, i) => (
-              <Row
-                key={i}
-                title={p.title}
-                meta={[p.venue, p.dates].filter(Boolean).join(' · ')}
-                link={p.link}
-                onSave={() => save({ title: p.title, notes: [p.venue, p.dates].filter(Boolean).join(' · ') || null, link: p.link }, 'theatre', 'Θέατρο')}
-              />
-            ))}
-          </ul>
-        ) : (
-          <Empty icon={<Theater size={34} />} title="No plays found" text="Try refreshing in a little while." />
-        ))}
+      {data && tab === 'theatre' && <Theatre data={data} save={save} />}
 
-      {data && tab === 'cinema' &&
-        (data.cinema?.length ? (
-          <>
-            <ul className="list">
-              {data.cinema.map((f, i) => (
-                <Row
-                  key={i}
-                  title={f.original && f.original !== f.title ? `${f.title} · ${f.original}` : f.title}
-                  meta={[f.new ? __t('New this week') : null, f.genre].filter(Boolean).join(' · ')}
-                  sub={f.info}
-                  link={f.link}
-                  onSave={() => save({ title: f.title, notes: f.genre || null, link: f.link }, 'movies', 'Ταινίες')}
-                />
-              ))}
-            </ul>
-          </>
-        ) : (
-          <Empty icon={<Film size={34} />} title="No films found" text="Try refreshing in a little while." />
-        ))}
+      {data && tab === 'cinema' && <Cinema data={data} save={save} />}
 
       {data && tab === 'matches' && (
         <>
@@ -232,15 +362,14 @@ export default function Athens() {
                   {matches
                     .filter((m) => m.date === d)
                     .map((m, i) => (
-                      <Row key={i} title={`${m.sport === 'basketball' ? '🏀' : '⚽'} ${m.time} · ${m.match}`} meta={[m.channel, m.competition].filter(Boolean).join(' · ')} />
+                      <Row key={m.id || i} title={`${m.sport === 'basketball' ? '🏀' : '⚽'} ${m.time} · ${m.match}`} meta={m.competition} />
                     ))}
                 </ul>
               </section>
             ))
           ) : (
-            <Empty icon={<Trophy size={34} />} title="No matches found" text="TV listings come out day by day, so later days fill in as the week goes on." />
+            <Empty icon={<Trophy size={34} />} title="No matches found" text="Nothing in the next 7 days with these filters." />
           )}
-          <p className="hint-text">TV listings come out day by day, so later days fill in as the week goes on.</p>
         </>
       )}
 

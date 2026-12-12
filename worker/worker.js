@@ -244,53 +244,218 @@ const decode = (t) =>
     .trim();
 
 
-async function collectTheatre() {
-  const html = await page('https://www.more.com/gr-el/tickets/theater/');
-  const out = [];
-  const seen = new Set();
-  const re = /<a[^>]*class="play-template__main"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-  let m;
-  while ((m = re.exec(html))) {
-    const body = m[2];
-    const title = decode(body.match(/playinfo__title[^>]*>([\s\S]*?)<\/h3>/)?.[1]);
-    const dates = decode(body.match(/playinfo__date[^>]*>([\s\S]*?)<\/time>/)?.[1]);
-    const venue = decode(body.match(/PlayVenue[^>]*>([\s\S]*?)<\/span>/)?.[1]);
-    const region = body.match(/addressRegion"\s+content="([^"]*)"/)?.[1] || '';
-    const area = body.match(/addressLocality"\s+content="([^"]*)"/)?.[1] || '';
-    if (!title || (region && !/Αττικ/i.test(region))) continue;
-    const link = new URL(m[1], 'https://www.more.com').href;
-    if (seen.has(link)) continue;
-    seen.add(link);
-    out.push({ title, venue: [venue, area].filter(Boolean).join(', ') || null, dates, link });
+const athensTime = (iso) => {
+  const d = new Date(iso);
+  return {
+    date: d.toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }),
+    time: d.toLocaleTimeString('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit' }),
+  };
+};
+
+function filterNames(html) {
+  const map = {};
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)) {
+    const f = m[1].match(/data-filter="\.([A-Za-z0-9_]+)"/);
+    if (f && !map[f[1]]) map[f[1]] = decode(m[2]);
   }
-  if (!out.length) throw new Error('more.com no plays');
-  return out.slice(0, 150);
+  return map;
 }
 
-async function collectCinema(env) {
-  const html = await page('https://www.lifo.gr/guide/cinema');
-  const text = htmlToLinkedText(html, 'https://www.lifo.gr');
-  const at = Math.max(0, text.search(/ΝΕΕΣ ΤΑΙΝΙΕΣ|Νέες ταινίες/));
-  const r = await listModel(
-    env,
-    `Από τον οδηγό σινεμά, βγάλε τις ταινίες που παίζονται τώρα στους κινηματογράφους της Αθήνας: πρώτα τις νέες της εβδομάδας (new=true) και μετά όσες συνεχίζονται (new=false). Κάθε ταινία μία φορά. Απάντησε JSON {"items":[{"title":"ελληνικός τίτλος","original":"πρωτότυπος τίτλος ή null","genre":"","info":"σκηνοθέτης/πρωταγωνιστές/έτος, σύντομα, ή null","new":true,"link":"πλήρες URL ή null"}]}.`,
-    text.slice(at, at + 50000)
-  );
-  return (r.items || []).filter((x) => x.title).slice(0, 60);
+async function collectTheatre() {
+  const html = await page('https://www.more.com/gr-el/tickets/theater/');
+  const names = filterNames(html);
+  const today = athensDate();
+  const until = athensDate(new Date(), 60);
+  const out = [];
+  const seen = new Set();
+  for (const chunk of html.split('<article').slice(1)) {
+    const art = chunk.slice(0, chunk.indexOf('</article>') + 1 || undefined);
+    const link0 = art.match(/class="play-template__main"[^>]*href="([^"]+)"/)?.[1] || art.match(/href="([^"]+)"[^>]*class="play-template__main"/)?.[1];
+    if (!link0) continue;
+    const classes = (art.match(/class="([^"]*)"/)?.[1] || '').split(/\s+/);
+    const days = new Set();
+    const prefixes = new Set();
+    classes.forEach((c) => {
+      const m = c.match(/^([A-Za-z0-9_]+?)d(20\d{2})(\d{2})(\d{2})$/);
+      if (m) {
+        prefixes.add(m[1]);
+        days.add(`${m[2]}-${m[3]}-${m[4]}`);
+      } else prefixes.add(c);
+    });
+    const region = art.match(/addressRegion"\s+content="([^"]*)"/)?.[1] || '';
+    if (!prefixes.has('area1') && !/Αττικ/i.test(region)) continue;
+    const title = decode(art.match(/playinfo__title[^>]*>([\s\S]*?)<\/h3>/)?.[1]);
+    if (!title) continue;
+    const link = new URL(link0, 'https://www.more.com').href;
+    if (seen.has(link)) continue;
+    seen.add(link);
+    const venue = decode(art.match(/PlayVenue[^>]*>([\s\S]*?)<\/span>/)?.[1]);
+    const area = art.match(/addressLocality"\s+content="([^"]*)"/)?.[1] || '';
+    const tokens = [...prefixes];
+    out.push({
+      title,
+      venue: [venue, area].filter(Boolean).join(', ') || null,
+      dates: decode(art.match(/playinfo__date[^>]*>([\s\S]*?)<\/time>/)?.[1]),
+      link,
+      new: tokens.includes('newShow'),
+      genres: tokens.filter((t) => /^theater[a-z]+$/.test(t) && names[t]),
+      tags: tokens.filter((t) => ['children', 'christmas', 'offer', 'tagfest', 'womendirectors', 'ontour'].includes(t) && names[t]),
+      cities: tokens.filter((t) => /^city\d+$/.test(t) && names[t]),
+      days: [...days].filter((d) => d >= today && d <= until).sort(),
+    });
+  }
+  if (!out.length) throw new Error('more.com no plays');
+  const used = (key) => [...new Set(out.flatMap((p) => p[key]))].map((id) => ({ id, name: names[id] })).sort((x, y) => x.name.localeCompare(y.name, 'el'));
+  return { items: out.slice(0, 250), filters: { genre: used('genres'), tag: used('tags'), city: used('cities') } };
 }
+
+const LIFO = 'https://www.lifo.gr';
+
+function segment(html, startRe, endMarker) {
+  const i = html.search(startRe);
+  if (i < 0) return '';
+  const j = html.indexOf(endMarker, i + 50);
+  return html.slice(i, j > 0 ? j : i + 200000);
+}
+
+async function collectCinema() {
+  const html = await page(`${LIFO}/guide/cinema/this-week-movies`);
+  const newSeg = segment(html, /view-city-guide-cinema-filters-new-movies/, 'class="view ');
+  const fresh = new Map();
+  for (const m of newSeg.matchAll(/<a href="(\/guide\/cinema\/movies\/[^"]+)" class="menu-box">([\s\S]*?)<\/a>/g)) {
+    fresh.set(m[1], { genre: decode(m[2].match(/menu-event-cat[^>]*>([\s\S]*?)<\/span>/)?.[1]) || null });
+  }
+  const allSeg = segment(html, /view-city-guide-movies-cinema-filters/, 'view-city-guide-movies-current-filters');
+  const list = allSeg.slice(allSeg.indexOf('by-title'), allSeg.indexOf('</ul>', allSeg.indexOf('by-title')));
+  const films = [];
+  const seen = new Set();
+  for (const m of list.matchAll(/<a href="([^"]+)"[^>]*class="name[^"]*"[^>]*>([\s\S]*?)<\/a>/g)) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    const title = decode(m[2].match(/movie--title">([\s\S]*?)<\/span>/)?.[1]);
+    const original = decode(m[2].match(/movie--original-title">([\s\S]*?)<\/span>/)?.[1]);
+    if (!title) continue;
+    films.push({ title, original: original && original !== title ? original : null, link: new URL(m[1], LIFO).href, new: fresh.has(m[1]), genre: fresh.get(m[1])?.genre || null });
+  }
+  if (!films.length) throw new Error('lifo no films');
+  films.sort((x, y) => (y.new - x.new) || x.title.localeCompare(y.title, 'el'));
+  const opts = (kind) => {
+    const map = new Map();
+    for (const m of html.matchAll(new RegExp(`<a[^>]*href="/guide/cinema/${kind}/([^"/?#]+)"[^>]*>([\\s\\S]*?)</a>`, 'g'))) {
+      const name = decode(m[2]);
+      if (name && !map.has(m[1])) map.set(m[1], name);
+    }
+    return [...map].map(([id, name]) => ({ id, name }));
+  };
+  return { items: films, filters: { category: opts('category'), place: opts('place'), area: opts('area') } };
+}
+
+async function cinemaFilter(env, kind, id) {
+  if (!['category', 'place', 'area'].includes(kind) || !/^[a-z0-9-]+$/i.test(id)) throw new Error('bad filter');
+  const key = `cf:${kind}:${id}`;
+  const cached = await env.ATHENS?.get(key, 'json');
+  if (cached) return cached;
+  const html = await page(`${LIFO}/guide/cinema/${kind}/${id}`);
+  const seg = segment(html, /view-city-guide-movies-(per-area|per-cinema|current-pages)/, 'view-city-guide-cinema-filters-new-movies');
+  const links = [...new Set([...seg.matchAll(/href="(?:https:\/\/www\.lifo\.gr)?(\/guide\/cinema\/movies\/[^"#?]+)"/g)].map((m) => `${LIFO}${m[1]}`))];
+  const titles = [...new Set([...seg.matchAll(/title="([^"]+)"/g)].map((m) => decode(m[1])))];
+  const out = { links, titles };
+  if (env.ATHENS) await env.ATHENS.put(key, JSON.stringify(out), { expirationTtl: 6 * 3600 });
+  return out;
+}
+
+const ESPN_LEAGUES = [
+  ['gre.1', 'Super League'],
+  ['uefa.champions', 'Champions League'],
+  ['uefa.europa', 'Europa League'],
+  ['uefa.europa.conf', 'Conference League'],
+  ['eng.1', 'Premier League'],
+  ['esp.1', 'La Liga'],
+  ['ita.1', 'Serie A'],
+  ['ger.1', 'Bundesliga'],
+  ['fra.1', 'Ligue 1'],
+];
 
 async function collectMatches(env, previous = []) {
   const today = athensDate();
-  const html = await page('https://sportstar.gr/athlitiko-programma-tv/');
-  const r = await listModel(
-    env,
-    `Από το αθλητικό τηλεοπτικό πρόγραμμα, βγάλε ΜΟΝΟ αγώνες ποδοσφαίρου και μπάσκετ (όχι εκπομπές, όχι άλλα αθλήματα). Σημερινή ημερομηνία ${today}· αν η σελίδα δεν γράφει έτος, είναι το τρέχον. Απάντησε JSON {"items":[{"date":"YYYY-MM-DD","time":"HH:MM","sport":"football ή basketball","match":"Ομάδα Α - Ομάδα Β","competition":"","channel":"","top":true/false}]}. top=true για: ελληνικές ομάδες ή Εθνική, Super League, Basket League, EuroLeague, EuroCup, Champions/Europa/Conference League, και μεγάλα ματς των κορυφαίων ευρωπαϊκών πρωταθλημάτων.`,
-    htmlToText(html).slice(0, 60000)
+  const until = athensDate(new Date(), 7);
+  const months = [...new Set([today, until].map((d) => d.slice(0, 7).replace('-', '')))];
+  const items = [];
+  const errors = [];
+  await Promise.all(
+    ESPN_LEAGUES.flatMap(([lg, name]) =>
+      months.map(async (mo) => {
+        try {
+          const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${mo}`);
+          if (!res.ok) throw new Error(`${lg} ${res.status}`);
+          const j = await res.json();
+          for (const e of j.events || []) {
+            const c = e.competitions?.[0];
+            if (c?.status?.type?.completed) continue;
+            const { date, time } = athensTime(e.date);
+            if (date < today || date > until) continue;
+            const home = c?.competitors?.find((t) => t.homeAway === 'home')?.team?.displayName;
+            const away = c?.competitors?.find((t) => t.homeAway === 'away')?.team?.displayName;
+            if (!home || !away) continue;
+            items.push({ id: `espn${e.id}`, date, time, sport: 'football', home, away, competition: name, league: lg });
+          }
+        } catch (err) {
+          errors.push(String(err.message || err));
+        }
+      })
+    )
   );
-  const fresh = (r.items || []).filter((m) => m.match && m.date);
-  const freshDates = new Set(fresh.map((m) => m.date));
-  const kept = previous.filter((m) => m.date >= today && !freshDates.has(m.date));
-  return [...kept, ...fresh].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  try {
+    const season = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 8 ? 1 : 0);
+    const res = await fetch(`https://api-live.euroleague.net/v2/competitions/E/seasons/E${season}/games`);
+    const j = await res.json();
+    for (const g of j.data || []) {
+      if (g.played || !g.utcDate) continue;
+      const { date, time } = athensTime(g.utcDate);
+      if (date < today || date > until) continue;
+      items.push({ id: `el${g.identifier || g.gameCode}`, date, time, sport: 'basketball', home: g.local?.club?.name, away: g.road?.club?.name, competition: 'EuroLeague', league: 'euroleague' });
+    }
+  } catch (err) {
+    errors.push(`euroleague ${err.message || err}`);
+  }
+  let greekBasket = [];
+  try {
+    const html = await page('https://sportstar.gr/athlitiko-programma-tv/');
+    const r = await listModel(
+      env,
+      `Από το αθλητικό πρόγραμμα, βγάλε ΜΟΝΟ αγώνες μπάσκετ ελληνικού πρωταθλήματος ή κυπέλλου (Basket League, Elite League, Κύπελλο). Σημερινή ημερομηνία ${today}. Απάντησε JSON {"items":[{"date":"YYYY-MM-DD","time":"HH:MM","match":"Ομάδα Α - Ομάδα Β","competition":""}]}.`,
+      htmlToText(html).slice(0, 60000)
+    );
+    greekBasket = (r.items || []).filter((m) => m.match && m.date >= today).map((m, i) => ({ id: `gbl${m.date}${i}`, date: m.date, time: m.time, sport: 'basketball', match: m.match, competition: m.competition || 'Basket League', top: true }));
+  } catch {}
+  const teams = [...new Set(items.flatMap((m) => [m.home, m.away]))];
+  let names = {};
+  let top = new Set();
+  try {
+    const r = await listModel(
+      env,
+      'Σου δίνω ονόματα ομάδων και μια λίστα αγώνων. 1) Γράψε κάθε όνομα ομάδας όπως το γράφουν τα ελληνικά αθλητικά μέσα (π.χ. Olympiacos → Ολυμπιακός, Real Madrid → Ρεάλ Μαδρίτης, Bayern Munich → Μπάγερν Μονάχου). 2) Διάλεξε τα «μεγάλα ματς»: όλα με ελληνική ομάδα, όλα της Super League, ντέρμπι και αναμετρήσεις μεγάλων ομάδων στα ευρωπαϊκά πρωταθλήματα και κύπελλα, και μεγάλες αναμετρήσεις της EuroLeague. Απάντησε JSON {"names":{"English":"Ελληνικά"},"top":["id"]}.',
+      JSON.stringify({ teams, matches: items.map((m) => ({ id: m.id, match: `${m.home} - ${m.away}`, competition: m.competition })) })
+    );
+    names = r.names || {};
+    top = new Set(r.top || []);
+  } catch {}
+  const greek = /olympiac|panathinaikos|paok|aek|aris|ofi|asteras|atromitos|volos|levadiakos|panetolikos|panserraikos|kifisia|larissa|kalamata|iraklis|lamia|athens|peristeri|promitheas|kolossos|karditsa|maroussi/i;
+  const out = items.map((m) => ({
+    id: m.id,
+    date: m.date,
+    time: m.time,
+    sport: m.sport,
+    match: `${names[m.home] || m.home} - ${names[m.away] || m.away}`,
+    competition: m.competition,
+    top: top.has(m.id) || m.league === 'gre.1' || greek.test(`${m.home} ${m.away}`),
+  }));
+  const keys = new Set(out.map((m) => `${m.date}${m.match}`));
+  const extra = greekBasket.filter((m) => !keys.has(`${m.date}${m.match}`));
+  const keptGbl = previous.filter((m) => m.id?.startsWith('gbl') && m.date >= today && !extra.some((x) => x.date === m.date));
+  const all = [...out, ...extra, ...keptGbl].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  if (!all.length && errors.length) throw new Error(errors.join('; ').slice(0, 200));
+  return all;
 }
 
 async function refreshAthens(env) {
@@ -305,8 +470,20 @@ async function refreshAthens(env) {
     }
   };
   await run('music', () => collectMusic(env));
-  await run('theatre', () => collectTheatre());
-  await run('cinema', () => collectCinema(env));
+  try {
+    const t = await collectTheatre();
+    next.theatre = t.items;
+    next.theatreFilters = t.filters;
+  } catch (e) {
+    next.errors.theatre = String(e.message || e).slice(0, 200);
+  }
+  try {
+    const c = await collectCinema();
+    next.cinema = c.items;
+    next.cinemaFilters = c.filters;
+  } catch (e) {
+    next.errors.cinema = String(e.message || e).slice(0, 200);
+  }
   await run('matches', () => collectMatches(env, prev.matches || []));
   next.updatedAt = new Date().toISOString();
   if (env.ATHENS) await env.ATHENS.put('data', JSON.stringify(next));
@@ -330,6 +507,14 @@ export default {
     }
     if (!(await checkHousehold(token, user.sub, env))) return reply({ error: 'forbidden' }, 403, origin);
 
+    if (path === '/athens/cinema') {
+      const q = new URL(request.url).searchParams;
+      try {
+        return reply(await cinemaFilter(env, q.get('kind'), q.get('id')), 200, origin);
+      } catch (e) {
+        return reply({ error: String(e.message || e) }, 502, origin);
+      }
+    }
     if (path === '/athens') {
       let data = (await env.ATHENS?.get('data', 'json')) || null;
       if (!data || request.method === 'POST') data = await refreshAthens(env);

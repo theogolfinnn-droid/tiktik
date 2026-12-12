@@ -2583,3 +2583,12 @@ a.icon-btn {
 .athens .section-title {
   margin: 8px 2px 6px;
 }
+
+.athens-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.athens-filters .select-filter {
+  max-width: 100%;
+}
