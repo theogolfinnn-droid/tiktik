@@ -7,7 +7,7 @@ import { Chips, Empty, SearchBar, Segmented, SelectFilter, useToast } from '../c
 import { addIdea } from '../actions';
 import { LOCALE, addDays, todayStr } from '../lib/dates';
 
-const CACHE = 'tiktik-athens';
+const CACHE = 'tiktik-athens-2';
 const athensUrl = recipeAiUrl ? recipeAiUrl.replace(/\/+$/, '') + '/athens' : '';
 
 const readCache = () => {
