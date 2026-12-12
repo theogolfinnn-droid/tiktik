@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Moon, Plus, ShoppingCart, Soup, Trash2, X } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Moon, Pencil, Plus, ShoppingCart, Soup, Trash2, X } from 'lucide-react';
 import { useApp } from '../store';
 import { Empty, Field, SearchBar, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
 import { addIngredientsToShopping, addRecipe, deleteRecipe, setMeal, updateRecipe } from '../actions';
 import { addDays, LOCALE, parseDateStr, todayStr, toDateStr, toJsDate } from '../lib/dates';
-import { formatQty, matches, normalize, parseQuickAdd, UNIT_SUGGESTIONS } from '../lib/format';
+import { formatAmount, formatQty, matches, normalize, parseQuickAdd, scaleIngredients, splitScaledText, UNIT_SUGGESTIONS } from '../lib/format';
 
 const SLOTS = [
   { id: 'lunch', label: 'Lunch', Icon: Soup },
@@ -159,7 +159,8 @@ function WeekPlan() {
         const r = dish.recipeId && recipeMap[dish.recipeId];
         if (r) {
           plannedRecipes.add(r.name);
-          weekIngredients.push(...(r.ingredients || []));
+          const factor = r.servings && dish.servings ? dish.servings / r.servings : 1;
+          weekIngredients.push(...scaleIngredients(r.ingredients || [], factor));
         }
       }
     }
@@ -238,7 +239,7 @@ function MealPicker({ date, slot, current, onClose }) {
   const toggleRecipe = (r) => {
     const has = dishes.some((d) => d.recipeId === r.id);
     if (has) setDishes((ds) => ds.filter((d) => d.recipeId !== r.id));
-    else add({ recipeId: r.id, title: r.name });
+    else add({ recipeId: r.id, title: r.name, servings: r.servings || null });
   };
   const close = () => {
     const before = JSON.stringify(mealDishes(current));
@@ -270,8 +271,19 @@ function MealPicker({ date, slot, current, onClose }) {
           const d = dishes[i];
           return d ? (
             <span key={i} className="dish-chip">
-              {d.recipeId ? '📖' : '🍽️'} {d.title}
-              <button onClick={() => setDishes((ds) => ds.filter((_, j) => j !== i))} aria-label={`Remove ${d.title}`}>
+              {d.recipeId ? '📖' : '🍽️'} <span className="dish-name">{d.title}</span>
+              {d.servings ? (
+                <span className="dish-servings">
+                  <button onClick={() => setDishes((ds) => ds.map((x, j) => (j === i ? { ...x, servings: Math.max(1, x.servings - 1) } : x)))} aria-label="Fewer servings">
+                    −
+                  </button>
+                  <span>{d.servings}🍽</span>
+                  <button onClick={() => setDishes((ds) => ds.map((x, j) => (j === i ? { ...x, servings: Math.min(99, x.servings + 1) } : x)))} aria-label="More servings">
+                    +
+                  </button>
+                </span>
+              ) : null}
+              <button className="dish-x" onClick={() => setDishes((ds) => ds.filter((_, j) => j !== i))} aria-label={`Remove ${d.title}`}>
                 ×
               </button>
             </span>
@@ -288,7 +300,7 @@ function MealPicker({ date, slot, current, onClose }) {
           e.preventDefault();
           if (!text.trim()) return;
           const match = recipes.find((r) => normalize(r.name) === normalize(text.trim()));
-          add(match ? { recipeId: match.id, title: match.name } : { recipeId: null, title: text.trim() });
+          add(match ? { recipeId: match.id, title: match.name, servings: match.servings || null } : { recipeId: null, title: text.trim() });
           setText('');
         }}
       >
@@ -348,7 +360,7 @@ function Recipes() {
       ) : (
         <ul className="list">
           {list.map((r) => (
-            <li key={r.id} className="row" onClick={() => setSheet({ recipe: r })}>
+            <li key={r.id} className="row" onClick={() => setSheet({ view: r })}>
               <span className="row-emoji">🍽️</span>
               <div className="row-main">
                 <div className="row-title">{r.name}</div>
@@ -359,13 +371,19 @@ function Recipes() {
                     .join(', ')}
                   {(r.ingredients || []).length > 4 ? '…' : ''}
                   {r.notes ? ' · 📝 steps' : ''}
+                  {r.servings ? ` · 🍽 ${r.servings}` : ''}
                 </div>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {sheet && <RecipeSheet recipe={sheet.recipe} draft={sheet.draft} onClose={() => setSheet(null)} />}
+      <button className="link small import-link" onClick={() => setSheet({ import: true })}>
+        ⤓ Import recipes
+      </button>
+      {sheet?.import && <ImportRecipes onClose={() => setSheet(null)} />}
+      {sheet?.view && <RecipeView recipe={recipes.find((x) => x.id === sheet.view.id) || sheet.view} onEdit={() => setSheet({ recipe: sheet.view })} onClose={() => setSheet(null)} />}
+      {sheet && !sheet.view && !sheet.import && <RecipeSheet recipe={sheet.recipe} draft={sheet.draft} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -444,7 +462,7 @@ function RecipeSheet({ recipe, draft, onClose }) {
   const toast = useToast();
   const confirm = useConfirm();
   const guess = useStoreGuess();
-  const [v, setV] = useState(() => (recipe ? { name: recipe.name, notes: recipe.notes || '', link: recipe.link || '' } : { name: '', notes: '', link: '', ...draft }));
+  const [v, setV] = useState(() => (recipe ? { name: recipe.name, notes: recipe.notes || '', link: recipe.link || '', servings: recipe.servings || '' } : { name: '', notes: '', link: '', servings: 4, ...draft }));
   const [rows, setRows] = useState(() => {
     const r = toRows(recipe?.ingredients);
     return r.length ? r : [{ key: 'r0', product: '', quantity: '', unit: '', storeId: '', storeTouched: false }];
@@ -452,7 +470,7 @@ function RecipeSheet({ recipe, draft, onClose }) {
   const [review, setReview] = useState(null);
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e.target.value }));
   const valid = v.name.trim();
-  const data = () => ({ ...v, ingredients: fromRows(rows, guess) });
+  const data = () => ({ ...v, servings: Number(v.servings) > 0 ? Number(v.servings) : null, ingredients: fromRows(rows, guess) });
 
   const save = () => {
     if (!valid) return;
@@ -496,14 +514,19 @@ function RecipeSheet({ recipe, draft, onClose }) {
         }
       >
         <div className="form">
-          <Field label="Name">
-            <input value={v.name} onChange={set('name')} placeholder="e.g. Γεμιστά" />
-          </Field>
+          <div className="field-row name-servings">
+            <Field label="Name">
+              <input value={v.name} onChange={set('name')} placeholder="e.g. Γεμιστά" />
+            </Field>
+            <Field label="Servings">
+              <input value={v.servings} onChange={set('servings')} inputMode="numeric" placeholder="4" />
+            </Field>
+          </div>
           <div className="field">
             <span className="field-label">Ingredients</span>
             <IngredientsEditor rows={rows} setRows={setRows} />
           </div>
-          <Field label="How to make it" hint="Steps, cooking time, tips — write it any way you like.">
+          <Field label="How to make it" hint="Steps, cooking time, tips. Put amounts in {curly brackets}, e.g. {200} ml water, and they change with the servings.">
             <textarea className="steps-input" rows={10} value={v.notes} onChange={set('notes')} placeholder={'1. Πλένουμε και αδειάζουμε τις ντομάτες…\n2. Τσιγαρίζουμε το κρεμμύδι…\n3. Ψήνουμε 1 ώρα στους 180°'} />
           </Field>
           <Field label="Link (optional)" hint="A video or website with the recipe">
@@ -518,5 +541,166 @@ function RecipeSheet({ recipe, draft, onClose }) {
       </Sheet>
       {review && <ShoppingReview {...review} onClose={() => setReview(null)} />}
     </>
+  );
+}
+
+export function ServingsStepper({ value, onChange, base }) {
+  return (
+    <div className="servings">
+      <button type="button" onClick={() => onChange(Math.max(1, value - 1))} aria-label="Fewer servings" disabled={value <= 1}>
+        −
+      </button>
+      <span>
+        <strong>{value}</strong> {value === 1 ? __t('serving') : __t('servings')}
+        {base && value !== base ? <em className="servings-base">{__tt('(recipe: {0})', [base])}</em> : null}
+      </span>
+      <button type="button" onClick={() => onChange(Math.min(99, value + 1))} aria-label="More servings">
+        +
+      </button>
+    </div>
+  );
+}
+
+function RecipeView({ recipe, onEdit, onClose }) {
+  const { storeMap } = useApp();
+  const base = recipe.servings || null;
+  const [servings, setServings] = useState(base || 4);
+  const [review, setReview] = useState(null);
+  const factor = base ? servings / base : 1;
+  const ings = scaleIngredients(recipe.ingredients || [], factor);
+  const steps = (recipe.notes || '').split('\n');
+
+  return (
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title={recipe.name}
+        footer={
+          <>
+            <button className="btn ghost" onClick={onEdit}>
+              <Pencil size={17} /> Edit
+            </button>
+            <button className="btn primary grow" onClick={() => ings.length && setReview({ ingredients: ings, label: `for ${recipe.name} (${servings})` })} disabled={!ings.length}>
+              <ShoppingCart size={17} /> To Shopping
+            </button>
+          </>
+        }
+      >
+        {base ? (
+          <ServingsStepper value={servings} onChange={setServings} base={base} />
+        ) : (
+          <p className="hint-text">Add the number of servings (Edit) to be able to scale this recipe.</p>
+        )}
+        {ings.length > 0 && (
+          <section className="recipe-section">
+            <h4>Ingredients</h4>
+            <ul className="ing-view">
+              {ings.map((i, idx) => (
+                <li key={idx}>
+                  <span className="ing-amount">{[i.quantity != null ? formatAmount(i.quantity) : '', i.unit].filter(Boolean).join(' ')}</span>
+                  <span className="grow">{i.product}</span>
+                  {storeMap[i.storeId] && <span className="ing-store-icon" title={storeMap[i.storeId].name}>{storeMap[i.storeId].icon}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {recipe.notes && (
+          <section className="recipe-section">
+            <h4>How to make it</h4>
+            <div className="steps-view">
+              {steps.map((line, li) => (
+                <p key={li} className={line.trim() ? '' : 'gap'}>
+                  {splitScaledText(line, factor).map((part, pi) =>
+                    part.amount != null ? (
+                      <strong key={pi} className={part.scaled ? 'scaled' : ''}>
+                        {part.amount}
+                      </strong>
+                    ) : (
+                      <span key={pi}>{part.text}</span>
+                    )
+                  )}
+                </p>
+              ))}
+            </div>
+          </section>
+        )}
+        {recipe.link && (
+          <a className="btn ghost full" href={recipe.link} target="_blank" rel="noreferrer">
+            <ExternalLink size={17} /> Open link
+          </a>
+        )}
+      </Sheet>
+      {review && <ShoppingReview {...review} onClose={() => setReview(null)} />}
+    </>
+  );
+}
+
+function ImportRecipes({ onClose }) {
+  const { ctx, stores, recipes } = useApp();
+  const toast = useToast();
+  const guess = useStoreGuess();
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const storeByName = (name) => {
+    if (!name) return null;
+    const n = normalize(name);
+    return stores.find((st) => normalize(st.name) === n || normalize(st.name).includes(n) || n.includes(normalize(st.name)))?.id || null;
+  };
+  const run = () => {
+    setError('');
+    let list;
+    try {
+      list = JSON.parse(text);
+      if (!Array.isArray(list)) list = [list];
+    } catch (e) {
+      return setError(__t('This is not valid recipe data.'));
+    }
+    let added = 0;
+    let updated = 0;
+    for (const r of list) {
+      if (!r?.name) continue;
+      const ingredients = (r.ingredients || [])
+        .filter((i) => i?.product)
+        .map((i) => ({
+          product: String(i.product).trim(),
+          quantity: i.quantity == null || i.quantity === '' ? null : Number(i.quantity),
+          unit: i.unit || null,
+          storeId: storeByName(i.store) || guess(i.product),
+        }));
+      const data = { name: r.name, servings: r.servings || null, ingredients, notes: r.steps || r.notes || '', link: r.link || '' };
+      const existing = recipes.find((x) => normalize(x.name) === normalize(r.name));
+      if (existing) {
+        updateRecipe(ctx, existing, data);
+        updated += 1;
+      } else {
+        addRecipe(ctx, data);
+        added += 1;
+      }
+    }
+    toast(__tt('{0} recipes added, {1} updated', [added, updated]));
+    onClose();
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Import recipes"
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary grow" onClick={run} disabled={!text.trim()}>
+            Import
+          </button>
+        </>
+      }
+    >
+      <p className="sheet-text">Paste recipe data here (JSON). Recipes with the same name are updated.</p>
+      <textarea className="import-input" rows={12} value={text} onChange={(e) => setText(e.target.value)} aria-label="Recipe data" spellCheck={false} />
+      {error && <p className="notice warn">{error}</p>}
+    </Sheet>
   );
 }

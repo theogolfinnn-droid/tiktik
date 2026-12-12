@@ -120,3 +120,39 @@ export function parseNameArea(text) {
 }
 
 export const isFoodCategory = (cat) => !!cat && (cat.id === 'food' || /εστιατ|restaur|φαγητ|food/.test(normalize(cat.name)));
+
+export function scaleAmount(q, factor) {
+  if (q == null || q === '') return q;
+  const v = Number(q) * factor;
+  if (!Number.isFinite(v)) return q;
+  if (v >= 20) return Math.round(v);
+  if (v >= 5) return Math.round(v * 2) / 2;
+  return Math.round(v * 4) / 4;
+}
+
+export function formatAmount(v) {
+  if (v == null || v === '') return '';
+  const whole = Math.floor(v);
+  const frac = Math.round((v - whole) * 4) / 4;
+  const sym = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[frac];
+  if (!frac) return String(whole);
+  if (sym) return whole ? `${whole}${sym}` : sym;
+  return String(Number(v.toFixed(2)));
+}
+
+export const scaleIngredients = (list = [], factor = 1) =>
+  list.map((i) => ({ ...i, quantity: i.quantity == null ? null : scaleAmount(i.quantity, factor) }));
+
+export function splitScaledText(text = '', factor = 1) {
+  const parts = [];
+  const re = /\{\s*([\d]+(?:[.,]\d+)?)\s*\}/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parts.push({ text: text.slice(last, m.index) });
+    parts.push({ amount: formatAmount(scaleAmount(Number(m[1].replace(',', '.')), factor)), scaled: factor !== 1 });
+    last = re.lastIndex;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}

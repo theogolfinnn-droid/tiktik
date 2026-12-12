@@ -79,3 +79,16 @@ test('chore stats', () => {
   assert.equal(c.assigned.b, 1);
   assert.ok(isOverdue(chores[1], today));
 });
+
+import { scaleAmount, formatAmount, splitScaledText, scaleIngredients } from '../src/lib/format.js';
+test('recipe scaling', () => {
+  assert.equal(scaleAmount(200, 1.5), 300);
+  assert.equal(scaleAmount(2, 1.5), 3);
+  assert.equal(scaleAmount(1, 1.5), 1.5);
+  assert.equal(formatAmount(1.5), '1½');
+  assert.equal(formatAmount(0.75), '¾');
+  assert.equal(formatAmount(3), '3');
+  const parts = splitScaledText('Προσθέτουμε {200} ml νερό για 10 λεπτά', 2);
+  assert.deepEqual(parts.map((p) => p.text ?? p.amount).join(''), 'Προσθέτουμε 400 ml νερό για 10 λεπτά');
+  assert.deepEqual(scaleIngredients([{ product: 'Ρύζι', quantity: 250, unit: 'γρ.' }, { product: 'Αλάτι', quantity: null }], 2), [{ product: 'Ρύζι', quantity: 500, unit: 'γρ.' }, { product: 'Αλάτι', quantity: null }]);
+});

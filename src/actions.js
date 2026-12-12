@@ -576,6 +576,7 @@ function cleanRecipe(v) {
   return {
     name: String(v.name || '').trim(),
     ingredients: (v.ingredients || []).filter((i) => i.product),
+    servings: Number(v.servings) > 0 ? Number(v.servings) : null,
     notes: String(v.notes || '').trim() || null,
     link: String(v.link || '').trim() || null,
   };
