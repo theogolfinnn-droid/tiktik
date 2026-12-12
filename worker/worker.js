@@ -306,7 +306,7 @@ async function collectTheatre() {
   }
   if (!out.length) throw new Error('more.com no plays');
   const used = (key) => [...new Set(out.flatMap((p) => p[key]))].map((id) => ({ id, name: names[id] })).sort((x, y) => x.name.localeCompare(y.name, 'el'));
-  return { items: out.slice(0, 250), filters: { genre: used('genres'), tag: used('tags'), city: used('cities') } };
+  return { items: out.slice(0, 600), filters: { genre: used('genres'), tag: used('tags'), city: used('cities') } };
 }
 
 const LIFO = 'https://www.lifo.gr';
