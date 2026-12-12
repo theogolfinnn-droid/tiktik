@@ -19,6 +19,7 @@ import {
   HandCoins,
   Dices,
   Sun,
+  Ticket,
 } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar } from './ui';
@@ -32,6 +33,7 @@ export const ROUTES = {
   together: { title: 'Together', icon: Heart },
   mylist: { title: 'My List', icon: ListTodo },
   meals: { title: 'Meals', icon: UtensilsCrossed },
+  athens: { title: 'Athens', icon: Ticket },
   owed: { title: 'Owed', icon: HandCoins },
   wheel: { title: 'Spin the wheel', icon: Dices },
   purchased: { title: 'Purchased', icon: History },
@@ -42,7 +44,7 @@ export const ROUTES = {
   settings: { title: 'Settings', icon: Settings },
 };
 
-const DRAWER = ['meals', 'owed', 'wheel', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
+const DRAWER = ['meals', 'athens', 'owed', 'wheel', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
 
 export function useRoute() {
   const read = () => {

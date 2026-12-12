@@ -22,8 +22,9 @@ import Meals from './screens/Meals';
 import Owed from './screens/Owed';
 import Wheel from './screens/Wheel';
 import Today from './screens/Today';
+import Athens from './screens/Athens';
 
-const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed, wheel: Wheel, today: Today };
+const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed, wheel: Wheel, today: Today, athens: Athens };
 
 function Splash() {
   return (

@@ -2544,3 +2544,42 @@ a.icon-btn {
 .ai-input {
   min-height: 200px;
 }
+
+.athens {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.athens-row {
+  align-items: flex-start;
+}
+.athens-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.athens-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 0;
+  color: var(--text-3);
+}
+.athens-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 4px 2px 12px;
+}
+.athens-foot .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.athens .section-title {
+  margin: 8px 2px 6px;
+}
