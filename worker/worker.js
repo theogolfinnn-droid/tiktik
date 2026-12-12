@@ -305,7 +305,7 @@ async function collectMoreList(url) {
       dates: decode(art.match(/playinfo__date[^>]*>([\s\S]*?)<\/time>/)?.[1]),
       link,
       new: tokens.includes('newShow'),
-      genres: tokens.filter((t) => names[t] && !TAGS.includes(t) && !/^(city|area)\d+$/.test(t) && t !== 'newShow'),
+      genres: tokens.filter((t) => /^theater[a-z]+$/.test(t) && names[t]),
       tags: tokens.filter((t) => TAGS.includes(t) && names[t]),
       cities: tokens.filter((t) => /^city\d+$/.test(t) && names[t]),
       days: [...days].filter((d) => d >= today && d <= until).sort(),
