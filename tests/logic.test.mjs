@@ -69,7 +69,7 @@ test('chore stats', () => {
   const chores = [
     { completed: true, completedBy: 'a', dueDate: '2026-12-01', assignees: ['a'], completedAt: new Date() },
     { completed: false, dueDate: '2026-12-03', assignees: ['b'] },
-    { completed: false, dueDate: '2026-12-10', assignees: ['a', 'b'] },
+    { completed: false, dueDate: '2099-12-10', assignees: ['a', 'b'] },
   ];
   const c = choreStats(chores, periodRange('all'), today);
   assert.equal(c.total, 2);

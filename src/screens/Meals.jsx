@@ -13,6 +13,10 @@ const SLOTS = [
 const dayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 const shortFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 
+export const MAX_DISHES = 3;
+export const mealDishes = (meal) => (!meal ? [] : Array.isArray(meal.items) ? meal.items : [{ recipeId: meal.recipeId || null, title: meal.title }]);
+const toMeal = (dishes) => (dishes.length ? { items: dishes, title: dishes.map((d) => d.title).join(' + '), recipeId: dishes[0].recipeId || null } : null);
+
 const mondayOf = (s) => {
   const d = parseDateStr(s);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -150,11 +154,13 @@ function WeekPlan() {
   const plannedRecipes = new Set();
   for (const d of days) {
     for (const s of SLOTS) {
-      const m = planMap[d]?.[s.id];
-      const r = m?.recipeId && recipeMap[m.recipeId];
-      if (r && d >= today) {
-        plannedRecipes.add(r.name);
-        weekIngredients.push(...(r.ingredients || []));
+      if (d < today) continue;
+      for (const dish of mealDishes(planMap[d]?.[s.id])) {
+        const r = dish.recipeId && recipeMap[dish.recipeId];
+        if (r) {
+          plannedRecipes.add(r.name);
+          weekIngredients.push(...(r.ingredients || []));
+        }
       }
     }
   }
@@ -188,7 +194,15 @@ function WeekPlan() {
                 return (
                   <button key={id} className={`slot ${m ? 'filled' : ''}`} onClick={() => setPick({ date: d, slot: id })}>
                     <Icon size={14} />
-                    <span>{m ? m.title : label}</span>
+                    {m && mealDishes(m).length > 1 ? (
+                      <span className="slot-dishes">
+                        {mealDishes(m).map((dish, i) => (
+                          <span key={i}>{dish.title}</span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span>{m ? m.title : label}</span>
+                    )}
                   </button>
                 );
               })}
@@ -209,48 +223,96 @@ function WeekPlan() {
 
 function MealPicker({ date, slot, current, onClose }) {
   const { recipes, ctx } = useApp();
+  const toast = useToast();
   const [q, setQ] = useState('');
   const [text, setText] = useState('');
+  const [dishes, setDishes] = useState(() => mealDishes(current));
   const list = recipes.filter((r) => matches(q, r.name)).sort((a, b) => a.name.localeCompare(b.name, 'el'));
-  const choose = (meal) => {
-    setMeal(ctx, date, slot, meal);
+  const full = dishes.length >= MAX_DISHES;
+
+  const add = (dish) => {
+    if (dishes.some((d) => (dish.recipeId && d.recipeId === dish.recipeId) || normalize(d.title) === normalize(dish.title))) return;
+    if (full) return toast('Up to 3 dishes per meal', { tone: 'warn' });
+    setDishes((ds) => [...ds, dish]);
+  };
+  const toggleRecipe = (r) => {
+    const has = dishes.some((d) => d.recipeId === r.id);
+    if (has) setDishes((ds) => ds.filter((d) => d.recipeId !== r.id));
+    else add({ recipeId: r.id, title: r.name });
+  };
+  const close = () => {
+    const before = JSON.stringify(mealDishes(current));
+    if (JSON.stringify(dishes) !== before) setMeal(ctx, date, slot, toMeal(dishes));
     onClose();
   };
   const title = `${SLOTS.find((s) => s.id === slot).label} · ${dayFmt.format(parseDateStr(date))}`;
+
   return (
-    <Sheet open onClose={onClose} title={title}>
+    <Sheet
+      open
+      onClose={close}
+      title={title}
+      footer={
+        <>
+          {dishes.length > 0 && (
+            <button className="btn ghost danger-text" onClick={() => setDishes([])}>
+              <X size={17} /> Clear
+            </button>
+          )}
+          <button className="btn primary grow" onClick={close}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <div className="dish-slots">
+        {Array.from({ length: MAX_DISHES }, (_, i) => {
+          const d = dishes[i];
+          return d ? (
+            <span key={i} className="dish-chip">
+              {d.recipeId ? '📖' : '🍽️'} {d.title}
+              <button onClick={() => setDishes((ds) => ds.filter((_, j) => j !== i))} aria-label={`Remove ${d.title}`}>
+                ×
+              </button>
+            </span>
+          ) : (
+            <span key={i} className="dish-chip empty">
+              {i === 0 ? 'Main dish' : i === 1 ? 'Side dish' : 'Salad / extra'}
+            </span>
+          );
+        })}
+      </div>
       <form
         className="quick-add flat"
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
           const match = recipes.find((r) => normalize(r.name) === normalize(text.trim()));
-          choose(match ? { recipeId: match.id, title: match.name } : { title: text.trim() });
+          add(match ? { recipeId: match.id, title: match.name } : { recipeId: null, title: text.trim() });
+          setText('');
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a meal (e.g. Leftovers, Eating out)" aria-label="Meal" autoFocus />
-        <button className="quick-btn primary" disabled={!text.trim()} aria-label="Set meal">
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a dish (e.g. Rice, Salad, Eating out)" aria-label="Meal" autoFocus={!dishes.length} disabled={full} />
+        <button className="quick-btn primary" disabled={!text.trim() || full} aria-label="Add dish">
           <Plus size={20} />
         </button>
       </form>
       {recipes.length > 6 && <SearchBar value={q} onChange={setQ} placeholder="Search recipes" />}
       {list.length > 0 && (
         <ul className="list plain-list pick-list">
-          {list.map((r) => (
-            <li key={r.id} className={`row compact clickable ${current?.recipeId === r.id ? 'selected' : ''}`} onClick={() => choose({ recipeId: r.id, title: r.name })}>
-              <BookOpen size={17} className="muted" />
-              <div className="row-main">
-                <div className="row-title">{r.name}</div>
-                <div className="row-meta">{(r.ingredients || []).length} ingredients</div>
-              </div>
-            </li>
-          ))}
+          {list.map((r) => {
+            const on = dishes.some((d) => d.recipeId === r.id);
+            return (
+              <li key={r.id} className={`row compact clickable ${on ? 'selected' : ''} ${full && !on ? 'dim' : ''}`} onClick={() => toggleRecipe(r)}>
+                <span className={`pick-tick ${on ? 'on' : ''}`}>{on ? '✓' : '+'}</span>
+                <div className="row-main">
+                  <div className="row-title">{r.name}</div>
+                  <div className="row-meta">{(r.ingredients || []).length} ingredients</div>
+                </div>
+              </li>
+            );
+          })}
         </ul>
-      )}
-      {current && (
-        <button className="btn ghost full danger-text clear-meal" onClick={() => choose(null)}>
-          <X size={17} /> Clear {current.title}
-        </button>
       )}
     </Sheet>
   );

@@ -25,6 +25,36 @@ export const matches = (q, ...fields) => {
 };
 
 const STORE_ICON_HINTS = [
+  [/τυρ|cheese|γαλακτ|dairy/, '🧀'],
+  [/αυγ|egg/, '🥚'],
+  [/μελι|honey/, '🍯'],
+  [/ελι|olive/, '🫒'],
+  [/ξηρο|nuts|καρπ/, '🥜'],
+  [/ζαχαρο|sweet|candy|γλυκ/, '🍰'],
+  [/παγωτ|ice ?cream/, '🍦'],
+  [/σοκολ|chocol/, '🍫'],
+  [/μπυρ|beer/, '🍺'],
+  [/τσαι|tea/, '🍵'],
+  [/καλλυντ|beauty|hondos|sephora|notos|attica|cosmetic/, '💄'],
+  [/μωρ|baby|βρεφ/, '👶'],
+  [/παιχνιδ|toy|jumbo/, '🧸'],
+  [/βιβλι|book|πολιτει|ιανος|public/, '📚'],
+  [/χαρτοπωλ|stationer/, '✏️'],
+  [/ρουχ|cloth|zara|h&m|fashion|ενδυμ/, '👕'],
+  [/παπουτσ|shoe/, '👟'],
+  [/καπν|tobacc/, '🚬'],
+  [/βενζιν|καυσιμ|fuel|gas station|shell|bp|eko/, '⛽'],
+  [/κηπ|garden|φυτ/, '🌱'],
+  [/κινητ|phone|vodafone|cosmote|nova/, '📱'],
+  [/υπολογ|computer|laptop/, '💻'],
+  [/πουλερικ|κοτ|chicken|poultry/, '🍗'],
+  [/θαλασσιν|seafood|γαριδ/, '🦐'],
+  [/μπαχαρ|spice/, '🌶️'],
+  [/φρουτ|fruit/, '🍎'],
+  [/λαχαν|vegetable|green/, '🥬'],
+  [/πιτσ|pizza/, '🍕'],
+  [/ζαχαροπλαστ|pastry|patisserie/, '🧁'],
+  [/εκκρεμ/, '🏪'],
   [/bak|φουρν|αρτοπ|ψωμ/, '🥖'],
   [/fish|ψαρ|ιχθ/, '🐟'],
   [/meat|butch|κρε/, '🥩'],
@@ -48,7 +78,14 @@ export function suggestStoreIcon(name) {
   return '🏪';
 }
 
-export const STORE_ICONS = ['🛒', '🥕', '🥩', '🐟', '🥖', '💊', '🧽', '🍷', '☕', '🐾', '💐', '🔧', '🏠', '🔌', '👕', '📚', '🎁', '🗞️', '🏪', '📦'];
+export const STORE_ICON_GROUPS = [
+  { label: 'Food', icons: ['🛒', '🧺', '🥕', '🍎', '🍇', '🍋', '🥬', '🌶️', '🥩', '🍗', '🐟', '🦐', '🥖', '🥐', '🧀', '🥛', '🥚', '🍯', '🫒', '🥜', '🍝', '🍕', '🌯', '🍣'] },
+  { label: 'Drinks & sweets', icons: ['☕', '🍵', '🧃', '🍷', '🍺', '🥂', '🍫', '🍬', '🍰', '🧁', '🍦', '🍩'] },
+  { label: 'Home & health', icons: ['💊', '🩺', '🧴', '🧼', '🧽', '🧻', '🪥', '💄', '👶', '🐾', '🐶', '🐱', '🌱', '💐'] },
+  { label: 'Shops', icons: ['🏠', '🛋️', '🔧', '🪛', '🎨', '🔌', '💡', '📱', '💻', '👕', '👟', '👜', '🧸', '📚', '✏️', '🎁', '🗞️', '🚬', '⛽', '🚗', '🏬', '🏪', '📦', '⭐'] },
+];
+
+export const STORE_ICONS = STORE_ICON_GROUPS.flatMap((g) => g.icons);
 
 export const UNIT_SUGGESTIONS = ['pcs', 'kg', 'g', 'Liters', 'ml', 'pack', 'bottle', 'box', 'bunch', 'τεμ.', 'κιλά', 'γρ.', 'λίτρα', 'πακέτο', 'μπουκάλι', 'κουτί', 'ματσάκι'];
 

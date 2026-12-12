@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../store';
 import { Sheet, useConfirm, useToast } from '../components/ui';
 import { addStore, deleteStore, reorderStores, updateStore } from '../actions';
-import { normalize, STORE_ICONS, suggestStoreIcon } from '../lib/format';
+import { normalize, STORE_ICON_GROUPS, suggestStoreIcon } from '../lib/format';
 
 export default function Stores() {
   const { stores, items, ctx } = useApp();
@@ -116,20 +116,25 @@ export default function Stores() {
       <p className="hint-text">The order here is the order of groups in your shopping list.</p>
 
       <Sheet open={!!iconFor} onClose={() => setIconFor(null)} title={`Icon for ${iconFor?.name || ''}`}>
-        <div className="icon-grid">
-          {STORE_ICONS.map((ic) => (
-            <button
-              key={ic}
-              className={`icon-choice ${iconFor?.icon === ic ? 'active' : ''}`}
-              onClick={() => {
-                updateStore(ctx, iconFor, { icon: ic });
-                setIconFor(null);
-              }}
-            >
-              {ic}
-            </button>
-          ))}
-        </div>
+        {STORE_ICON_GROUPS.map((g) => (
+          <div key={g.label} className="icon-group">
+            <span className="field-label">{__t(g.label)}</span>
+            <div className="icon-grid">
+              {g.icons.map((ic) => (
+                <button
+                  key={ic}
+                  className={`icon-choice ${iconFor?.icon === ic ? 'active' : ''}`}
+                  onClick={() => {
+                    updateStore(ctx, iconFor, { icon: ic });
+                    setIconFor(null);
+                  }}
+                >
+                  {ic}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </Sheet>
 
       {deleting && <DeleteStoreSheet store={deleting} onClose={() => setDeleting(null)} />}

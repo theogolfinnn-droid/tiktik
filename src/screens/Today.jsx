@@ -107,7 +107,7 @@ export default function Today() {
             <div key={id} className={`today-meal ${meal ? 'filled' : ''}`}>
               <Icon size={15} />
               <span className="muted small">{label}</span>
-              <strong>{meal ? meal.title : '—'}</strong>
+              <strong className="meal-title">{meal ? meal.title : '—'}</strong>
             </div>
           ))}
         </div>
