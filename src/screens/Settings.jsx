@@ -151,6 +151,8 @@ export default function Settings() {
         <Toggle label="Chores due today or tomorrow" checked={prefs.dueSoon} onChange={setPref('dueSoon')} disabled={!prefs.enabled} />
         <Toggle label="Overdue chores" checked={prefs.overdue} onChange={setPref('overdue')} disabled={!prefs.enabled} />
         <Toggle label="Recurring chores coming back" checked={prefs.recurring} onChange={setPref('recurring')} disabled={!prefs.enabled} />
+        <Toggle label="What's new in Athens" hint="One summary each morning around 10:00" checked={prefs.athens} onChange={setPref('athens')} disabled={!prefs.enabled} />
+        <Toggle label="Things I follow in Athens" hint="Right away, when something on your list is announced" checked={prefs.athensWatch} onChange={setPref('athensWatch')} disabled={!prefs.enabled} />
       </section>
 
       <section className="card">

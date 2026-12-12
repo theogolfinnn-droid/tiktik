@@ -194,11 +194,11 @@ async function raAreaId(env) {
 
 async function collectMusic(env) {
   const from = athensDate();
-  const to = athensDate(new Date(), 7);
+  const to = athensDate(new Date(), 365);
   try {
     const area = await raAreaId(env);
     const out = [];
-    for (let p = 1; p <= 4; p++) {
+    for (let p = 1; p <= 6; p++) {
       const d = await raGraph({
         query: RA_QUERY,
         variables: { filters: { areas: { eq: area }, listingDate: { gte: `${from}T00:00:00.000Z`, lte: `${to}T23:59:59.000Z` } }, pageSize: 100, page: p },
@@ -225,7 +225,7 @@ async function collectMusic(env) {
     const html = await page('https://ra.co/events/gr/athens');
     const r = await listModel(
       env,
-      `Από τη σελίδα του Resident Advisor για την Αθήνα, βγάλε τα events από ${from} έως ${to}. Απάντησε JSON {"items":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM ή null","venue":"","artists":[],"link":"πλήρες URL ή null"}]}. Σημερινή ημερομηνία ${from}.`,
+      `Από τη σελίδα του Resident Advisor για την Αθήνα, βγάλε τα events από ${from} και μετά. Απάντησε JSON {"items":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM ή null","venue":"","artists":[],"link":"πλήρες URL ή null"}]}. Σημερινή ημερομηνία ${from}.`,
       htmlToLinkedText(html, 'https://ra.co').slice(0, 60000)
     );
     return (r.items || []).map((e, i) => ({ id: `rag${i}`, going: 0, ...e }));
@@ -305,7 +305,7 @@ async function collectMoreList(url) {
       dates: decode(art.match(/playinfo__date[^>]*>([\s\S]*?)<\/time>/)?.[1]),
       link,
       new: tokens.includes('newShow'),
-      genres: tokens.filter((t) => /^theater[a-z]+$/.test(t) && names[t]),
+      genres: tokens.filter((t) => /^(theater|music)[a-z]+$/.test(t) && names[t]),
       tags: tokens.filter((t) => TAGS.includes(t) && names[t]),
       cities: tokens.filter((t) => /^city\d+$/.test(t) && names[t]),
       days: [...days].filter((d) => d >= today && d <= until).sort(),
@@ -318,6 +318,63 @@ async function collectMoreList(url) {
 
 const collectTheatre = () => collectMoreList('https://www.more.com/gr-el/tickets/theater/');
 const collectStandup = () => collectMoreList('https://www.more.com/gr-el/tickets/stand-up-comedy/');
+const collectConcerts = () => collectMoreList('https://www.more.com/gr-el/tickets/music/');
+
+const TIA = 'https://www.thisisathens.org';
+const CITY_TAGS = [
+  ['free', 'free=1'],
+  ['exhibitions', 'category=exhibitions'],
+  ['family', 'category=family-friendly'],
+  ['music', 'category=music'],
+  ['outdoor', 'category=outdoor-life'],
+  ['performing', 'category=performing-arts'],
+];
+
+function tiaCards(html) {
+  const out = [];
+  for (const m of html.matchAll(/<a href="(\/events\/[^"?#]+)"[^>]*class="[^"]*events-hover[^"]*"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const times = [...m[2].matchAll(/datetime="(\d{4}-\d{2}-\d{2})/g)].map((x) => x[1]);
+    const title = decode(m[2].match(/<h3[^>]*>([\s\S]*?)<\/h3>/)?.[1]);
+    const ps = [...m[2].matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((x) => decode(x[1]));
+    if (!title) continue;
+    out.push({ id: `tia${m[1].split('/').pop()}`, title, from: times[0] || null, to: times[1] || times[0] || null, area: ps[ps.length - 1] && !/\d/.test(ps[ps.length - 1]) ? ps[ps.length - 1] : null, link: `${TIA}${m[1]}` });
+  }
+  return out;
+}
+
+async function tiaList(query, maxPages) {
+  const all = new Map();
+  for (let p = 0; p < maxPages; p++) {
+    const html = await page(`${TIA}/events?${query ? `${query}&` : ''}page=${p}`);
+    const cards = tiaCards(html);
+    let added = 0;
+    cards.forEach((c) => {
+      if (!all.has(c.id)) {
+        all.set(c.id, c);
+        added += 1;
+      }
+    });
+    if (!added || !html.includes(`page=${p + 1}`)) break;
+  }
+  return [...all.values()];
+}
+
+async function collectCity() {
+  const today = athensDate();
+  const base = await tiaList('', 7);
+  const map = new Map(base.map((e) => [e.id, { ...e, tags: [] }]));
+  for (const [tag, q] of CITY_TAGS) {
+    try {
+      for (const e of await tiaList(q, 3)) {
+        if (!map.has(e.id)) map.set(e.id, { ...e, tags: [] });
+        map.get(e.id).tags.push(tag);
+      }
+    } catch {}
+  }
+  const items = [...map.values()].filter((e) => !e.to || e.to >= today).sort((a, b) => (a.from || '').localeCompare(b.from || ''));
+  if (!items.length) throw new Error('thisisathens no events');
+  return items;
+}
 
 const LIFO = 'https://www.lifo.gr';
 
@@ -469,43 +526,70 @@ async function collectMatches(env, previous = []) {
   return all;
 }
 
-async function refreshAthens(env) {
+const KIND_OF = { music: 'music', concerts: 'concert', theatre: 'theatre', standup: 'standup', cinema: 'cinema', city: 'city' };
+
+function announceItem(kind, x) {
+  if (kind === 'music') return { id: x.id, title: x.title, sub: [x.venue, x.date].filter(Boolean).join(' · '), when: x.date, link: x.link, score: x.going || 0 };
+  if (kind === 'cinema') return { id: x.link, title: x.title, sub: x.genre || x.original || '', link: x.link, score: x.new ? 5 : 0 };
+  if (kind === 'city') return { id: x.id, title: x.title, sub: [x.area, x.from && x.to && x.from !== x.to ? `${x.from} → ${x.to}` : x.from].filter(Boolean).join(' · '), when: x.from, link: x.link, free: x.tags?.includes('free') || false, score: x.tags?.includes('free') ? 3 : 1 };
+  return { id: x.link, title: x.title, sub: [x.venue, x.dates].filter(Boolean).join(' · '), when: x.days?.[0] || null, link: x.link, score: x.new ? 4 : 1 };
+}
+
+async function announce(env, key, list, feed, today) {
+  if (!env.ATHENS || !Array.isArray(list) || !list.length) return;
+  const kind = KIND_OF[key];
+  const items = list.map((x) => announceItem(kind, x)).filter((x) => x.id);
+  const seenKey = `seen:${key}`;
+  const seen = await env.ATHENS.get(seenKey, 'json');
+  const ids = new Set(seen || []);
+  if (seen) {
+    const fresh = items.filter((x) => !ids.has(x.id));
+    if (fresh.length < 150) fresh.forEach((x) => feed.push({ ...x, kind, at: today }));
+  }
+  items.forEach((x) => ids.add(x.id));
+  await env.ATHENS.put(seenKey, JSON.stringify([...ids].slice(-5000)));
+}
+
+async function refreshAthens(env, part = 'all') {
   const prev = (await env.ATHENS?.get('data', 'json')) || {};
-  const next = { ...prev, errors: {} };
-  const run = async (key, fn) => {
+  const next = { ...prev, errors: { ...(prev.errors || {}) } };
+  const today = athensDate();
+  const oldFeed = (await env.ATHENS?.get('feed', 'json')) || [];
+  const fresh = [];
+  const store = async (key, fn, withFilters) => {
     try {
       const v = await fn();
-      if (Array.isArray(v) && (v.length || !prev[key]?.length)) next[key] = v;
+      const list = withFilters ? v.items : v;
+      if (Array.isArray(list) && (list.length || !prev[key]?.length)) {
+        next[key] = list;
+        if (withFilters) next[`${key}Filters`] = v.filters;
+        if (KIND_OF[key]) await announce(env, key, list, fresh, today);
+      }
+      delete next.errors[key];
     } catch (e) {
       next.errors[key] = String(e.message || e).slice(0, 200);
     }
   };
-  await run('music', () => collectMusic(env));
-  try {
-    const t = await collectTheatre();
-    next.theatre = t.items;
-    next.theatreFilters = t.filters;
-  } catch (e) {
-    next.errors.theatre = String(e.message || e).slice(0, 200);
+  if (part === 'all' || part === 'a') {
+    await store('music', () => collectMusic(env));
+    await store('theatre', () => collectTheatre(), true);
+    await store('standup', () => collectStandup(), true);
+    await store('concerts', () => collectConcerts(), true);
+    await store('cinema', () => collectCinema(), true);
   }
-  try {
-    const t = await collectStandup();
-    next.standup = t.items;
-    next.standupFilters = t.filters;
-  } catch (e) {
-    next.errors.standup = String(e.message || e).slice(0, 200);
+  if (part === 'all' || part === 'b') {
+    await store('matches', () => collectMatches(env, prev.matches || []));
+    await store('city', () => collectCity());
   }
-  try {
-    const c = await collectCinema();
-    next.cinema = c.items;
-    next.cinemaFilters = c.filters;
-  } catch (e) {
-    next.errors.cinema = String(e.message || e).slice(0, 200);
-  }
-  await run('matches', () => collectMatches(env, prev.matches || []));
+  const cutoff = athensDate(new Date(), -21);
+  const known = new Set(oldFeed.map((x) => `${x.kind}:${x.id}`));
+  const feed = [...fresh.filter((x) => !known.has(`${x.kind}:${x.id}`)), ...oldFeed].filter((x) => x.at >= cutoff).slice(0, 800);
   next.updatedAt = new Date().toISOString();
-  if (env.ATHENS) await env.ATHENS.put('data', JSON.stringify(next));
-  return next;
+  if (env.ATHENS) {
+    await env.ATHENS.put('data', JSON.stringify(next));
+    await env.ATHENS.put('feed', JSON.stringify(feed));
+  }
+  return { ...next, feed };
 }
 
 export default {
@@ -514,7 +598,12 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     if (!['GET', 'POST'].includes(request.method)) return reply({ error: 'method' }, 405, origin);
     if (!env.GEMINI_API_KEY) return reply({ error: 'not_configured' }, 500, origin);
-    const path = new URL(request.url).pathname.replace(/\/+$/, '');
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '');
+    if (path === '/athens/feed' && request.method === 'GET') {
+      const feed = (await env.ATHENS?.get('feed', 'json')) || [];
+      return new Response(JSON.stringify({ feed }), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'max-age=300' } });
+    }
 
     const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     let user;
@@ -534,9 +623,11 @@ export default {
       }
     }
     if (path === '/athens') {
-      let data = (await env.ATHENS?.get('data', 'json')) || null;
-      if (!data || request.method === 'POST') data = await refreshAthens(env);
-      return reply(data, 200, origin);
+      if (request.method === 'POST') return reply(await refreshAthens(env, url.searchParams.get('part') || 'all'), 200, origin);
+      const data = await env.ATHENS?.get('data', 'json');
+      if (!data) return reply(await refreshAthens(env, 'a'), 200, origin);
+      const feed = (await env.ATHENS.get('feed', 'json')) || [];
+      return reply({ ...data, feed }, 200, origin);
     }
     if (request.method !== 'POST') return reply({ error: 'method' }, 405, origin);
 
@@ -579,6 +670,7 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(refreshAthens(env));
+    const minute = new Date(event.scheduledTime).getUTCMinutes();
+    ctx.waitUntil(refreshAthens(env, minute >= 30 ? 'b' : 'a'));
   },
 };

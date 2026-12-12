@@ -35,7 +35,8 @@ async function vapidKeys() {
 const keys = await vapidKeys();
 webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:tiktik@example.com', keys.publicKey, keys.privateKey);
 
-const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true };
+const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true, athens: true, athensWatch: true };
+const FEED_URL = process.env.ATHENS_FEED_URL || 'https://tiktik-recipes.theogolfinnn.workers.dev/athens/feed';
 const ASSIGN_WINDOW_MS = 3 * 24 * 3600 * 1000;
 
 function localParts(tz) {
@@ -58,7 +59,7 @@ async function sendTo(member, kind, payload) {
   const prefs = { ...DEFAULT_PREFS, ...(member.prefs || {}) };
   if (!prefs.enabled || prefs[kind] === false) return;
   for (const sub of member.subs) {
-    const body = JSON.stringify({ ...payload, url: `${APP_URL || '.'}/#/chores` });
+    const body = JSON.stringify({ ...payload, url: `${APP_URL || '.'}/#/${payload.route || 'chores'}` });
     if (DRY_RUN) {
       console.log(`[dry] → ${member.name}: ${payload.title} — ${payload.body}`);
       continue;
@@ -79,6 +80,8 @@ async function loadMember(uid, info) {
     uid,
     name: info?.name || 'Your partner',
     prefs: userSnap.data()?.notifications,
+    data: userSnap.data() || {},
+    ref: userSnap.ref,
     subs: subsSnap.docs.map((d) => ({ ...d.data(), ref: d.ref })),
   };
 }
@@ -90,6 +93,13 @@ async function processHousehold(hSnap) {
   const daytime = hour >= 8 && hour < 21;
   const awake = hour >= 7 && hour < 23;
   const members = Object.fromEntries(await Promise.all((h.members || []).map(async (uid) => [uid, await loadMember(uid, h.memberInfo?.[uid])])));
+  for (const m of Object.values(members)) {
+    try {
+      await processAthens(m, today, tomorrow, hour);
+    } catch (err) {
+      console.error('athens', m.uid, err);
+    }
+  }
   const chores = await hSnap.ref.collection('chores').where('completed', '==', false).get();
 
   for (const doc of chores.docs) {
@@ -136,6 +146,85 @@ async function processHousehold(hSnap) {
 
     if (Object.keys(updates).length && !DRY_RUN) await doc.ref.update(updates);
   }
+}
+
+const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const KIND_EMOJI = { music: '🎧', concert: '🎸', theatre: '🎭', standup: '🎤', cinema: '🎬', city: '📍' };
+
+function freeMuseumDay(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const dow = date.getUTCDay();
+  const md = `${m}-${d}`;
+  if (['3-6', '4-18', '5-18', '10-28'].includes(md)) return true;
+  if (m === 9 && (dow === 0 || dow === 6)) {
+    const lastSun = new Date(Date.UTC(y, 9, 0));
+    lastSun.setUTCDate(lastSun.getUTCDate() - lastSun.getUTCDay());
+    const sat = new Date(lastSun);
+    sat.setUTCDate(sat.getUTCDate() - 1);
+    if (date.getTime() === lastSun.getTime() || date.getTime() === sat.getTime()) return true;
+  }
+  if ((m >= 11 || m <= 3) && dow === 0 && (d <= 7 || (d >= 15 && d <= 21))) return true;
+  return false;
+}
+
+let feedCache;
+async function athensFeed() {
+  if (feedCache !== undefined) return feedCache;
+  try {
+    const res = await fetch(FEED_URL);
+    feedCache = res.ok ? (await res.json()).feed || [] : [];
+  } catch {
+    feedCache = [];
+  }
+  return feedCache;
+}
+
+const doneAthens = new Set();
+async function processAthens(member, today, tomorrow, hour) {
+  if (doneAthens.has(member.uid) || !member.subs.length) return;
+  doneAthens.add(member.uid);
+  const prefs = { ...DEFAULT_PREFS, ...(member.prefs || {}) };
+  if (!prefs.enabled) return;
+  const feed = await athensFeed();
+  const watch = (member.data.athensWatch || []).map(norm).filter(Boolean);
+  const matches = (x) => watch.some((w) => norm(`${x.title} ${x.sub}`).includes(w));
+  const updates = {};
+
+  if (prefs.athensWatch !== false && watch.length && hour >= 9 && hour < 23) {
+    const alerted = new Set(member.data.athensAlerted || []);
+    const hits = feed.filter((x) => matches(x) && !alerted.has(`${x.kind}:${x.id}`));
+    if (hits.length) {
+      if (hits.length <= 3) {
+        for (const x of hits) await sendTo(member, 'athensWatch', { title: `⭐ ${KIND_EMOJI[x.kind] || ''} ${x.title}`, body: x.sub || 'Νέα ανακοίνωση', tag: `watch-${x.kind}-${x.id}`.slice(0, 60), route: 'athens' });
+      } else {
+        await sendTo(member, 'athensWatch', { title: `⭐ ${hits.length} νέα που παρακολουθείς`, body: hits.slice(0, 4).map((x) => x.title).join(' · '), tag: 'watch-many', route: 'athens' });
+      }
+      hits.forEach((x) => alerted.add(`${x.kind}:${x.id}`));
+      updates.athensAlerted = [...alerted].slice(-400);
+    }
+  }
+
+  if (prefs.athens !== false && hour >= 10 && hour < 22 && member.data.athensDigest !== today) {
+    const since = member.data.athensDigest || '';
+    const items = feed.filter((x) => x.at > since || (!since && x.at === today));
+    const lines = [];
+    if (freeMuseumDay(today)) lines.push('🏛 Σήμερα δωρεάν είσοδος στα δημόσια μουσεία');
+    else if (freeMuseumDay(tomorrow)) lines.push('🏛 Αύριο δωρεάν είσοδος στα δημόσια μουσεία');
+    if (items.length || lines.length) {
+      const sorted = [...items].sort((a, b) => Number(matches(b)) - Number(matches(a)) || Number(!!b.free) - Number(!!a.free) || (b.score || 0) - (a.score || 0));
+      const top = sorted.slice(0, 4).map((x) => `${matches(x) ? '⭐' : KIND_EMOJI[x.kind] || ''} ${x.title}`);
+      await sendTo(member, 'athens', {
+        title: items.length ? `🎟 ${items.length} ${items.length === 1 ? 'νέο' : 'νέα'} στην Αθήνα` : '🏛 Δωρεάν μουσεία',
+        body: [...lines, ...top].join('\n'),
+        tag: `athens-${today}`,
+        route: 'athens',
+      });
+    }
+    updates.athensDigest = today;
+  }
+
+  if (Object.keys(updates).length && !DRY_RUN) await member.ref.set(updates, { merge: true });
 }
 
 const households = await db.collection('households').get();

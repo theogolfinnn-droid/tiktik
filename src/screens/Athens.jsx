@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clapperboard, ExternalLink, Film, Heart, Loader2, MapPin, Music, Mic, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
+import { CalendarDays, Clapperboard, ExternalLink, Film, Landmark, Plus, Star, X as XIcon, BellRing, Heart, Loader2, MapPin, Music, Mic, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
 import { auth } from '../firebase';
 import { recipeAiUrl } from '../config';
 import { useApp } from '../store';
 import { Chips, Empty, SearchBar, Segmented, SelectFilter, useToast } from '../components/ui';
-import { addIdea } from '../actions';
+import { addIdea, saveAthensWatch } from '../actions';
 import { LOCALE, addDays, todayStr } from '../lib/dates';
+import { nextFreeMuseumDays } from '../lib/museums';
 
-const CACHE = 'tiktik-athens-2';
+const CACHE = 'tiktik-athens-3';
+const SEEN = 'tiktik-athens-seen';
 const athensUrl = recipeAiUrl ? recipeAiUrl.replace(/\/+$/, '') + '/athens' : '';
 
 const readCache = () => {
@@ -44,9 +46,17 @@ function useAthens() {
     setError('');
     try {
       const token = await auth.currentUser.getIdToken();
-      const res = await fetch(athensUrl, { method: refresh ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}` } });
-      const d = await res.json();
-      if (!res.ok) throw new Error();
+      const get = async (method, part) => {
+        const res = await fetch(part ? `${athensUrl}?part=${part}` : athensUrl, { method, headers: { Authorization: `Bearer ${token}` } });
+        const d = await res.json();
+        if (!res.ok) throw new Error();
+        return d;
+      };
+      let d;
+      if (refresh) {
+        await get('POST', 'a');
+        d = await get('POST', 'b');
+      } else d = await get('GET');
       setData(d);
       try {
         localStorage.setItem(CACHE, JSON.stringify(d));
@@ -227,6 +237,194 @@ function Cinema({ data, save }) {
   );
 }
 
+const KIND = {
+  music: { icon: '🎧', label: 'Club & DJ' },
+  concert: { icon: '🎸', label: 'Concert' },
+  theatre: { icon: '🎭', label: 'Theatre' },
+  standup: { icon: '🎤', label: 'Stand-up' },
+  cinema: { icon: '🎬', label: 'Cinema' },
+  city: { icon: '📍', label: 'City' },
+};
+
+const KIND_CAT = { music: ['concerts', 'Συναυλίες'], concert: ['concerts', 'Συναυλίες'], theatre: ['theatre', 'Θέατρο'], standup: ['standup', 'Stand-up'], cinema: ['movies', 'Ταινίες'], city: ['outings', 'Εκδρομές'] };
+
+const fmtDay = (d) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+};
+
+function WatchEditor() {
+  const { userDoc, uid } = useApp();
+  const list = userDoc?.athensWatch || [];
+  const [v, setV] = useState('');
+  const add = () => {
+    const t = v.trim();
+    if (!t || list.some((x) => norm(x) === norm(t))) return setV('');
+    saveAthensWatch(uid, [...list, t]);
+    setV('');
+  };
+  return (
+    <div className="card watch-card">
+      <div className="watch-head">
+        <Star size={16} /> <strong>{__t('I follow')}</strong>
+        <span className="muted small">{__t('artists, comedians, venues, words')}</span>
+      </div>
+      {list.length > 0 && (
+        <div className="watch-chips">
+          {list.map((w) => (
+            <span key={w} className="watch-chip">
+              {w}
+              <button onClick={() => saveAthensWatch(uid, list.filter((x) => x !== w))} aria-label="Remove">
+                <XIcon size={13} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <form
+        className="watch-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Fisfis, Gazarte, techno" aria-label="Add something to follow" />
+        <button className="btn small" disabled={!v.trim()}>
+          <Plus size={16} /> Add
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function NewsTab({ feed, save }) {
+  const { userDoc } = useApp();
+  const watch = (userDoc?.athensWatch || []).map(norm).filter(Boolean);
+  const [kind, setKind] = useState('all');
+  const [onlyWatch, setOnlyWatch] = useState(false);
+  const [lastSeen] = useState(() => {
+    try {
+      return localStorage.getItem(SEEN) || '';
+    } catch {
+      return '';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(SEEN, todayStr());
+    } catch {}
+  }, []);
+  const isWatched = (x) => watch.some((w) => norm(`${x.title} ${x.sub}`).includes(w));
+  const items = feed.filter((x) => (kind === 'all' || x.kind === kind) && (!onlyWatch || isWatched(x)));
+  const days = [...new Set(items.map((x) => x.at))].sort().reverse();
+  const counts = Object.fromEntries(Object.keys(KIND).map((k) => [k, feed.filter((x) => x.kind === k).length]));
+  return (
+    <>
+      <WatchEditor />
+      <Chips
+        options={[
+          { id: 'all', label: 'All', count: feed.length },
+          ...Object.entries(KIND)
+            .filter(([k]) => counts[k])
+            .map(([k, v]) => ({ id: k, label: v.label, icon: v.icon, count: counts[k] })),
+        ]}
+        value={kind}
+        onChange={setKind}
+      />
+      {watch.length > 0 && (
+        <Segmented
+          options={[
+            { id: 'all', label: 'Everything new' },
+            { id: 'watch', label: 'Only what I follow' },
+          ]}
+          value={onlyWatch ? 'watch' : 'all'}
+          onChange={(x) => setOnlyWatch(x === 'watch')}
+        />
+      )}
+      {items.length ? (
+        days.map((d) => (
+          <section key={d}>
+            <h3 className="section-title">
+              {d === todayStr() ? __t('Announced today') : d === addDays(todayStr(), -1) ? __t('Announced yesterday') : fmtDay(d)}
+              {d > lastSeen && lastSeen && <span className="new-dot" />}
+            </h3>
+            <ul className="list">
+              {items
+                .filter((x) => x.at === d)
+                .sort((a, b) => Number(isWatched(b)) - Number(isWatched(a)) || (b.score || 0) - (a.score || 0))
+                .map((x) => (
+                  <Row
+                    key={`${x.kind}${x.id}`}
+                    title={`${isWatched(x) ? '⭐ ' : ''}${KIND[x.kind]?.icon || ''} ${x.title}`}
+                    meta={[x.free ? __t('Free') : null, String(x.sub || '').replace(/\d{4}-\d{2}-\d{2}/g, (m) => shortDate(m))].filter(Boolean).join(' · ')}
+                    link={x.link}
+                    onSave={() => save({ title: x.title, notes: x.sub || null, link: x.link, date: x.when || null }, ...(KIND_CAT[x.kind] || []))}
+                  />
+                ))}
+            </ul>
+          </section>
+        ))
+      ) : (
+        <Empty icon={<BellRing size={34} />} title="Nothing new yet" text="New announcements show up here every day. The first ones arrive tomorrow." />
+      )}
+    </>
+  );
+}
+
+const CITY_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'free', label: 'Free', icon: '🆓' },
+  { id: 'exhibitions', label: 'Exhibitions', icon: '🖼' },
+  { id: 'family', label: 'Family', icon: '👨‍👩‍👧' },
+  { id: 'music', label: 'Music', icon: '🎶' },
+  { id: 'performing', label: 'Performances', icon: '💃' },
+  { id: 'outdoor', label: 'Outdoors', icon: '🌳' },
+];
+
+function CityTab({ items, save }) {
+  const today = todayStr();
+  const [tag, setTag] = useState('all');
+  const [when, setWhen] = useState('all');
+  const days = whenDays(when, today);
+  const free = nextFreeMuseumDays(today, 3);
+  const shown = items.filter((e) => (tag === 'all' || e.tags?.includes(tag)) && (!days || days.some((d) => (!e.from || e.from <= d) && (!e.to || e.to >= d))));
+  return (
+    <>
+      <div className="card museum-card">
+        <Landmark size={18} />
+        <div>
+          <strong>{__t('Free entry to public museums')}</strong>
+          <div className="muted small">{free.map((d) => (d === today ? __t('Today') : fmtDay(d))).join(' · ')}</div>
+        </div>
+      </div>
+      <Chips options={CITY_FILTERS.map((f) => ({ ...f, count: f.id === 'all' ? items.length : items.filter((e) => e.tags?.includes(f.id)).length }))} value={tag} onChange={setTag} />
+      <div className="filters athens-filters">
+        <SelectFilter value={when} onChange={setWhen} icon={<CalendarDays size={15} />} options={WHEN} />
+      </div>
+      {shown.length ? (
+        <ul className="list">
+          {shown.map((e) => (
+            <Row
+              key={e.id}
+              title={e.title}
+              meta={[e.tags?.includes('free') ? __t('Free') : null, e.from ? (e.to && e.to !== e.from ? `${shortDate(e.from)} – ${shortDate(e.to)}` : shortDate(e.from)) : null, e.area].filter(Boolean).join(' · ')}
+              link={e.link}
+              onSave={() => save({ title: e.title, notes: e.area || null, link: e.link, date: e.from || null }, 'outings', 'Εκδρομές')}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Empty icon={<Landmark size={34} />} title="Nothing found" text="Try other filters." />
+      )}
+    </>
+  );
+}
+
+const shortDate = (d) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+};
+
 function Row({ title, meta, sub, link, onSave }) {
   return (
     <li className="row athens-row">
@@ -255,7 +453,7 @@ export default function Athens() {
   const { ctx, togetherCats } = useApp();
   const toast = useToast();
   const { data, busy, error, load } = useAthens();
-  const [tab, setTab] = useState('music');
+  const [tab, setTab] = useState('new');
   const [day, setDay] = useState('all');
   const [sport, setSport] = useState('all');
   const [onlyTop, setOnlyTop] = useState(true);
@@ -263,11 +461,11 @@ export default function Athens() {
 
   const catId = (id, name) => togetherCats.find((c) => c.id === id)?.id || togetherCats.find((c) => c.name === name)?.id || null;
   const save = (v, cat, catName) => {
-    addIdea(ctx, { ...v, categoryId: catId(cat, catName) || (cat === 'standup' ? catId('theatre', 'Θέατρο') : null) });
+    addIdea(ctx, { ...v, categoryId: (cat && catId(cat, catName)) || (cat === 'standup' ? catId('theatre', 'Θέατρο') : null) });
     toast(__tt('Saved to Together: {0}', [v.title]));
   };
 
-  const music = useMemo(() => (data?.music || []).filter((e) => e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))), [data, today]);
+  const music = useMemo(() => (data?.music || []).filter((e) => e.date >= today && e.date <= addDays(today, 6)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))), [data, today]);
   const musicDays = useMemo(() => [...new Set(music.map((e) => e.date))].sort(), [music]);
   const shownMusic = day === 'all' ? music : music.filter((e) => e.date === day);
 
@@ -286,10 +484,13 @@ export default function Athens() {
       <Chips
         className="athens-tabs"
         options={[
-          { id: 'music', label: 'Music', icon: '🎧' },
+          { id: 'new', label: 'Latest', icon: '🆕' },
+          { id: 'music', label: 'Club & DJ', icon: '🎧' },
+          { id: 'concerts', label: 'Concerts', icon: '🎸' },
           { id: 'theatre', label: 'Theatre', icon: '🎭' },
           { id: 'standup', label: 'Stand-up', icon: '🎤' },
           { id: 'cinema', label: 'Cinema', icon: '🎬' },
+          { id: 'city', label: 'City & free', icon: '📍' },
           { id: 'matches', label: 'Matches', icon: '⚽' },
         ]}
         value={tab}
@@ -302,6 +503,12 @@ export default function Athens() {
         </div>
       )}
       {error && <p className="notice warn">{error}</p>}
+
+      {data && tab === 'new' && <NewsTab feed={data.feed || []} save={save} />}
+
+      {data && tab === 'concerts' && <Shows key="concerts" plays={data.concerts || []} filters={data.concertsFilters} save={save} cat="concerts" catName="Συναυλίες" Icon={Music} searchLabel={__t('Search artist or venue')} />}
+
+      {data && tab === 'city' && <CityTab items={data.city || []} save={save} />}
 
       {data && tab === 'music' && (
         <>

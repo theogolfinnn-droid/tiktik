@@ -52,6 +52,8 @@ export const DEFAULT_NOTIFICATIONS = {
   dueSoon: true,
   overdue: true,
   recurring: true,
+  athens: true,
+  athensWatch: true,
 };
 
 function cleanItem(v) {
@@ -346,6 +348,10 @@ export function updateMemberInfo(ctx, info) {
 
 export function updateHouseholdName(ctx, name) {
   track(updateDoc(doc(db, 'households', ctx.hid), { name: name.trim() }), errorHandler);
+}
+
+export function saveAthensWatch(uid, list) {
+  track(setDoc(doc(db, 'users', uid), { athensWatch: list }, { merge: true }), errorHandler);
 }
 
 export function updateNotificationPrefs(uid, prefs) {
