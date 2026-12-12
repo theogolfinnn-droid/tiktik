@@ -146,8 +146,12 @@ async function listModel(env, system, text) {
   try {
     return await gemini(env, env.LIST_MODEL || LIST_MODEL, system, text);
   } catch (e) {
-    if (!/gemini (404|400)/.test(String(e))) throw e;
-    return gemini(env, env.MODEL || MODEL, system, text);
+    if (/gemini 429/.test(String(e))) throw e;
+    try {
+      return await gemini(env, env.LIST_MODEL || LIST_MODEL, system, text);
+    } catch {
+      return gemini(env, env.MODEL || MODEL, system, text);
+    }
   }
 }
 
