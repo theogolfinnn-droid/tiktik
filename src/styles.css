@@ -2535,3 +2535,12 @@ a.icon-btn {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 13px;
 }
+
+.ai-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #059669, #6366f1);
+  color: #fff;
+}
+.ai-input {
+  min-height: 200px;
+}

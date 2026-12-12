@@ -13,3 +13,5 @@ export const firebaseConfig = {
 };
 
 export const vapidPublicKey = env.VITE_VAPID_PUBLIC_KEY || '';
+
+export const recipeAiUrl = env.VITE_RECIPE_AI_URL || 'https://tiktik-recipes.theogolfinnn.workers.dev';

@@ -8,7 +8,7 @@ const emit = () => {
   listeners.forEach((l) => l(current));
 };
 
-export const getAuth = () => ({ get currentUser() { return current; } });
+export const getAuth = () => ({ get currentUser() { return current ? { ...current, getIdToken: async () => 'mock-token' } : null; } });
 export function onAuthStateChanged(auth, cb) {
   listeners.add(cb);
   setTimeout(() => cb(current), 10);

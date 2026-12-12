@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Moon, Pencil, Plus, ShoppingCart, Soup, Trash2, X } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Loader2, Moon, Pencil, Plus, ShoppingCart, Soup, Sparkles, Trash2, X } from 'lucide-react';
+import { auth } from '../firebase';
+import { recipeAiUrl } from '../config';
 import { useApp } from '../store';
 import { Empty, Field, SearchBar, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
 import { addIngredientsToShopping, addRecipe, deleteRecipe, setMeal, updateRecipe } from '../actions';
@@ -378,12 +380,18 @@ function Recipes() {
           ))}
         </ul>
       )}
+      {recipeAiUrl && (
+        <button className="btn ai-btn" onClick={() => setSheet({ ai: true })}>
+          <Sparkles size={18} /> New recipe from text or link
+        </button>
+      )}
+      {sheet?.ai && <AiRecipe onDone={(draft) => setSheet({ draft })} onClose={() => setSheet(null)} />}
       <button className="link small import-link" onClick={() => setSheet({ import: true })}>
         ⤓ Import recipes
       </button>
       {sheet?.import && <ImportRecipes onClose={() => setSheet(null)} />}
       {sheet?.view && <RecipeView recipe={recipes.find((x) => x.id === sheet.view.id) || sheet.view} onEdit={() => setSheet({ recipe: sheet.view })} onClose={() => setSheet(null)} />}
-      {sheet && !sheet.view && !sheet.import && <RecipeSheet recipe={sheet.recipe} draft={sheet.draft} onClose={() => setSheet(null)} />}
+      {sheet && !sheet.view && !sheet.import && !sheet.ai && <RecipeSheet recipe={sheet.recipe} draft={sheet.draft} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -464,7 +472,7 @@ function RecipeSheet({ recipe, draft, onClose }) {
   const guess = useStoreGuess();
   const [v, setV] = useState(() => (recipe ? { name: recipe.name, notes: recipe.notes || '', link: recipe.link || '', servings: recipe.servings || '' } : { name: '', notes: '', link: '', servings: 4, ...draft }));
   const [rows, setRows] = useState(() => {
-    const r = toRows(recipe?.ingredients);
+    const r = toRows(recipe?.ingredients || draft?.ingredients);
     return r.length ? r : [{ key: 'r0', product: '', quantity: '', unit: '', storeId: '', storeTouched: false }];
   });
   const [review, setReview] = useState(null);
@@ -700,6 +708,88 @@ function ImportRecipes({ onClose }) {
     >
       <p className="sheet-text">Paste recipe data here (JSON). Recipes with the same name are updated.</p>
       <textarea className="import-input" rows={12} value={text} onChange={(e) => setText(e.target.value)} aria-label="Recipe data" spellCheck={false} />
+      {error && <p className="notice warn">{error}</p>}
+    </Sheet>
+  );
+}
+
+const AI_ERRORS = {
+  unauthorized: 'Sign in again and retry.',
+  forbidden: 'This account is not allowed to use recipe conversion.',
+  fetch_failed: "Couldn't open that link. Paste the recipe text instead.",
+  no_recipe: "I couldn't find a recipe in that text.",
+  quota: 'Too many conversions right now. Try again in a little while.',
+  not_configured: 'Recipe conversion is not set up yet.',
+};
+
+function AiRecipe({ onDone, onClose }) {
+  const { stores } = useApp();
+  const guess = useStoreGuess();
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const storeId = (name, product) => {
+    const n = normalize(name || '');
+    const hit = n && stores.find((st) => normalize(st.name) === n || normalize(st.name).includes(n) || n.includes(normalize(st.name)));
+    return hit?.id || guess(product);
+  };
+
+  const run = async () => {
+    setError('');
+    if (!navigator.onLine) return setError(__t('You need internet for this.'));
+    setBusy(true);
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch(recipeAiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ input, stores: stores.map((st) => st.name) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.recipe) throw new Error(__t(AI_ERRORS[data.error] || 'Something went wrong. Try again.'));
+      const r = data.recipe;
+      onDone({
+        name: r.name || '',
+        servings: r.servings || 4,
+        notes: r.steps || '',
+        ingredients: (r.ingredients || [])
+          .filter((i) => i?.product)
+          .map((i) => ({ product: String(i.product), quantity: i.quantity ?? null, unit: i.unit || null, storeId: storeId(i.store, i.product) })),
+      });
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open
+      onClose={busy ? () => {} : onClose}
+      title="New recipe from text or link"
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="btn primary grow" onClick={run} disabled={busy || !input.trim()}>
+            {busy ? (
+              <>
+                <Loader2 size={18} className="spin" /> Converting…
+              </>
+            ) : (
+              <>
+                <Sparkles size={18} /> Convert
+              </>
+            )}
+          </button>
+        </>
+      }
+    >
+      <p className="sheet-text">Paste a recipe or a link to one. It comes back in your format: servings, ingredients with stores, steps with minutes and heat (x/9). You can check and change it before saving.</p>
+      <textarea className="ai-input" rows={10} value={input} onChange={(e) => setInput(e.target.value)} placeholder="https://… or the recipe text" aria-label="Recipe text or link" disabled={busy} autoFocus />
+      {busy && <p className="hint-text">This takes about 10–30 seconds.</p>}
       {error && <p className="notice warn">{error}</p>}
     </Sheet>
   );
