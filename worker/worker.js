@@ -320,12 +320,12 @@ function segment(html, startRe, endMarker) {
 
 async function collectCinema() {
   const html = await page(`${LIFO}/guide/cinema/this-week-movies`);
-  const newSeg = segment(html, /view-city-guide-cinema-filters-new-movies/, 'class="view ');
+  const newSeg = segment(html, /class="view view-city-guide-cinema-filters-new-movies/, 'class="view ');
   const fresh = new Map();
   for (const m of newSeg.matchAll(/<a href="(\/guide\/cinema\/movies\/[^"]+)" class="menu-box">([\s\S]*?)<\/a>/g)) {
     fresh.set(m[1], { genre: decode(m[2].match(/menu-event-cat[^>]*>([\s\S]*?)<\/span>/)?.[1]) || null });
   }
-  const allSeg = segment(html, /view-city-guide-movies-cinema-filters/, 'view-city-guide-movies-current-filters');
+  const allSeg = segment(html, /class="view view-city-guide-movies-cinema-filters/, 'class="view view-city-guide-movies-current-filters');
   const list = allSeg.slice(allSeg.indexOf('by-title'), allSeg.indexOf('</ul>', allSeg.indexOf('by-title')));
   const films = [];
   const seen = new Set();
@@ -352,15 +352,16 @@ async function collectCinema() {
 
 async function cinemaFilter(env, kind, id) {
   if (!['category', 'place', 'area'].includes(kind) || !/^[a-z0-9-]+$/i.test(id)) throw new Error('bad filter');
-  const key = `cf:${kind}:${id}`;
+  const key = `cf2:${kind}:${id}`;
   const cached = await env.ATHENS?.get(key, 'json');
   if (cached) return cached;
   const html = await page(`${LIFO}/guide/cinema/${kind}/${id}`);
-  const seg = segment(html, /view-city-guide-movies-(per-area|per-cinema|current-pages)/, 'view-city-guide-cinema-filters-new-movies');
+  const seg = segment(html, /class="view view-city-guide-movies-(per-area|per-cinema|current-pages)/, 'class="view view-city-guide-cinema-filters-new-movies');
   const links = [...new Set([...seg.matchAll(/href="(?:https:\/\/www\.lifo\.gr)?(\/guide\/cinema\/movies\/[^"#?]+)"/g)].map((m) => `${LIFO}${m[1]}`))];
   const titles = [...new Set([...seg.matchAll(/title="([^"]+)"/g)].map((m) => decode(m[1])))];
+  if (!seg) throw new Error('lifo filter page changed');
   const out = { links, titles };
-  if (env.ATHENS) await env.ATHENS.put(key, JSON.stringify(out), { expirationTtl: 6 * 3600 });
+  if (env.ATHENS && (links.length || titles.length)) await env.ATHENS.put(key, JSON.stringify(out), { expirationTtl: 6 * 3600 });
   return out;
 }
 
