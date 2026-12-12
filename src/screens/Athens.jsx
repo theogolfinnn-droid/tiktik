@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clapperboard, ExternalLink, Film, Heart, Loader2, MapPin, Music, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
+import { CalendarDays, Clapperboard, ExternalLink, Film, Heart, Loader2, MapPin, Music, Mic, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
 import { auth } from '../firebase';
 import { recipeAiUrl } from '../config';
 import { useApp } from '../store';
@@ -116,7 +116,7 @@ function whenDays(when, today) {
   return null;
 }
 
-function Theatre({ data, save }) {
+function Shows({ plays, filters, save, cat, catName, Icon, searchLabel }) {
   const today = todayStr();
   const [which, setWhich] = useState('all');
   const [genre, setGenre] = useState('all');
@@ -124,8 +124,7 @@ function Theatre({ data, save }) {
   const [when, setWhen] = useState('all');
   const [tag, setTag] = useState('all');
   const [q, setQ] = useState('');
-  const f = data.theatreFilters || { genre: [], city: [], tag: [] };
-  const plays = data.theatre || [];
+  const f = filters || { genre: [], city: [], tag: [] };
   const days = whenDays(when, today);
   const shown = plays.filter(
     (p) =>
@@ -148,12 +147,12 @@ function Theatre({ data, save }) {
         onChange={setWhich}
       />
       <div className="filters athens-filters">
-        {f.genre?.length > 0 && <SelectFilter value={genre} onChange={setGenre} icon={<Theater size={15} />} options={[{ id: 'all', label: 'Any genre' }, ...f.genre.map((x) => ({ id: x.id, label: x.name }))]} />}
+        {f.genre?.length > 0 && <SelectFilter value={genre} onChange={setGenre} icon={<Icon size={15} />} options={[{ id: 'all', label: 'Any genre' }, ...f.genre.map((x) => ({ id: x.id, label: x.name }))]} />}
         {f.city?.length > 0 && <SelectFilter value={city} onChange={setCity} icon={<MapPin size={15} />} options={[{ id: 'all', label: 'Any area' }, ...f.city.map((x) => ({ id: x.id, label: x.name }))]} />}
         <SelectFilter value={when} onChange={setWhen} icon={<CalendarDays size={15} />} options={WHEN} />
         {f.tag?.length > 0 && <SelectFilter value={tag} onChange={setTag} icon={<Tag size={15} />} options={[{ id: 'all', label: 'Any tag' }, ...f.tag.map((x) => ({ id: x.id, label: x.name }))]} />}
       </div>
-      {plays.length > 10 && <SearchBar value={q} onChange={setQ} placeholder="Search title or theatre" />}
+      {plays.length > 10 && <SearchBar value={q} onChange={setQ} placeholder={searchLabel} />}
       {shown.length ? (
         <ul className="list">
           {shown.map((p, i) => (
@@ -163,12 +162,12 @@ function Theatre({ data, save }) {
               meta={[p.new ? __t('New') : null, p.venue, p.dates].filter(Boolean).join(' · ')}
               sub={(p.genres || []).map((g) => nameOf(f.genre, g)).filter(Boolean).join(', ')}
               link={p.link}
-              onSave={() => save({ title: p.title, notes: [p.venue, p.dates].filter(Boolean).join(' · ') || null, link: p.link }, 'theatre', 'Θέατρο')}
+              onSave={() => save({ title: p.title, notes: [p.venue, p.dates].filter(Boolean).join(' · ') || null, link: p.link }, cat, catName)}
             />
           ))}
         </ul>
       ) : (
-        <Empty icon={<Theater size={34} />} title="No plays found" text="Try other filters." />
+        <Empty icon={<Icon size={34} />} title="Nothing found" text="Try other filters." />
       )}
     </>
   );
@@ -264,7 +263,7 @@ export default function Athens() {
 
   const catId = (id, name) => togetherCats.find((c) => c.id === id)?.id || togetherCats.find((c) => c.name === name)?.id || null;
   const save = (v, cat, catName) => {
-    addIdea(ctx, { ...v, categoryId: catId(cat, catName) });
+    addIdea(ctx, { ...v, categoryId: catId(cat, catName) || (cat === 'standup' ? catId('theatre', 'Θέατρο') : null) });
     toast(__tt('Saved to Together: {0}', [v.title]));
   };
 
@@ -284,12 +283,14 @@ export default function Athens() {
 
   return (
     <div className="screen athens">
-      <Segmented
+      <Chips
+        className="athens-tabs"
         options={[
-          { id: 'music', label: 'Music' },
-          { id: 'theatre', label: 'Theatre' },
-          { id: 'cinema', label: 'Cinema' },
-          { id: 'matches', label: 'Matches' },
+          { id: 'music', label: 'Music', icon: '🎧' },
+          { id: 'theatre', label: 'Theatre', icon: '🎭' },
+          { id: 'standup', label: 'Stand-up', icon: '🎤' },
+          { id: 'cinema', label: 'Cinema', icon: '🎬' },
+          { id: 'matches', label: 'Matches', icon: '⚽' },
         ]}
         value={tab}
         onChange={setTab}
@@ -329,7 +330,9 @@ export default function Athens() {
         </>
       )}
 
-      {data && tab === 'theatre' && <Theatre data={data} save={save} />}
+      {data && tab === 'theatre' && <Shows key="theatre" plays={data.theatre || []} filters={data.theatreFilters} save={save} cat="theatre" catName="Θέατρο" Icon={Theater} searchLabel={__t('Search title or theatre')} />}
+
+      {data && tab === 'standup' && <Shows key="standup" plays={data.standup || []} filters={data.standupFilters} save={save} cat="standup" catName="Stand-up" Icon={Mic} searchLabel={__t('Search comedian or venue')} />}
 
       {data && tab === 'cinema' && <Cinema data={data} save={save} />}
 

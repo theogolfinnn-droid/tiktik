@@ -20,6 +20,7 @@ import {
   Dices,
   Sun,
   Ticket,
+  CalendarClock,
 } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar } from './ui';
@@ -34,6 +35,7 @@ export const ROUTES = {
   mylist: { title: 'My List', icon: ListTodo },
   meals: { title: 'Meals', icon: UtensilsCrossed },
   athens: { title: 'Athens', icon: Ticket },
+  schedule: { title: 'Schedule', icon: CalendarClock },
   owed: { title: 'Owed', icon: HandCoins },
   wheel: { title: 'Spin the wheel', icon: Dices },
   purchased: { title: 'Purchased', icon: History },
@@ -44,7 +46,7 @@ export const ROUTES = {
   settings: { title: 'Settings', icon: Settings },
 };
 
-const DRAWER = ['meals', 'athens', 'owed', 'wheel', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
+const DRAWER = ['schedule', 'meals', 'athens', 'owed', 'wheel', 'purchased', 'completed', 'stores', 'activity', 'analytics', 'settings'];
 
 export function useRoute() {
   const read = () => {

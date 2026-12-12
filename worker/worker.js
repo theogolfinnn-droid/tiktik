@@ -261,25 +261,31 @@ function filterNames(html) {
   return map;
 }
 
-async function collectTheatre() {
-  const html = await page('https://www.more.com/gr-el/tickets/theater/');
+const TAGS = ['children', 'christmas', 'offer', 'tagfest', 'womendirectors', 'ontour'];
+
+async function collectMoreList(url) {
+  const html = await page(url);
   const names = filterNames(html);
   const today = athensDate();
   const until = athensDate(new Date(), 60);
   const out = [];
   const seen = new Set();
   for (const chunk of html.split('<article').slice(1)) {
-    const art = chunk.slice(0, chunk.indexOf('</article>') + 1 || undefined);
+    const end = chunk.indexOf('</article>');
+    const art = end > 0 ? chunk.slice(0, end) : chunk;
     const link0 = art.match(/class="play-template__main"[^>]*href="([^"]+)"/)?.[1] || art.match(/href="([^"]+)"[^>]*class="play-template__main"/)?.[1];
     if (!link0) continue;
     const classes = (art.match(/class="([^"]*)"/)?.[1] || '').split(/\s+/);
-    const days = new Set();
+    const allDays = new Set();
+    const atticaDays = new Set();
     const prefixes = new Set();
     classes.forEach((c) => {
       const m = c.match(/^([A-Za-z0-9_]+?)d(20\d{2})(\d{2})(\d{2})$/);
       if (m) {
+        const d = `${m[2]}-${m[3]}-${m[4]}`;
         prefixes.add(m[1]);
-        days.add(`${m[2]}-${m[3]}-${m[4]}`);
+        allDays.add(d);
+        if (m[1] === 'area1') atticaDays.add(d);
       } else prefixes.add(c);
     });
     const region = art.match(/addressRegion"\s+content="([^"]*)"/)?.[1] || '';
@@ -292,22 +298,26 @@ async function collectTheatre() {
     const venue = decode(art.match(/PlayVenue[^>]*>([\s\S]*?)<\/span>/)?.[1]);
     const area = art.match(/addressLocality"\s+content="([^"]*)"/)?.[1] || '';
     const tokens = [...prefixes];
+    const days = atticaDays.size ? atticaDays : allDays;
     out.push({
       title,
       venue: [venue, area].filter(Boolean).join(', ') || null,
       dates: decode(art.match(/playinfo__date[^>]*>([\s\S]*?)<\/time>/)?.[1]),
       link,
       new: tokens.includes('newShow'),
-      genres: tokens.filter((t) => /^theater[a-z]+$/.test(t) && names[t]),
-      tags: tokens.filter((t) => ['children', 'christmas', 'offer', 'tagfest', 'womendirectors', 'ontour'].includes(t) && names[t]),
+      genres: tokens.filter((t) => names[t] && !TAGS.includes(t) && !/^(city|area)\d+$/.test(t) && t !== 'newShow'),
+      tags: tokens.filter((t) => TAGS.includes(t) && names[t]),
       cities: tokens.filter((t) => /^city\d+$/.test(t) && names[t]),
       days: [...days].filter((d) => d >= today && d <= until).sort(),
     });
   }
-  if (!out.length) throw new Error('more.com no plays');
+  if (!out.length) throw new Error(`${new URL(url).pathname} no shows`);
   const used = (key) => [...new Set(out.flatMap((p) => p[key]))].map((id) => ({ id, name: names[id] })).sort((x, y) => x.name.localeCompare(y.name, 'el'));
   return { items: out.slice(0, 600), filters: { genre: used('genres'), tag: used('tags'), city: used('cities') } };
 }
+
+const collectTheatre = () => collectMoreList('https://www.more.com/gr-el/tickets/theater/');
+const collectStandup = () => collectMoreList('https://www.more.com/gr-el/tickets/stand-up-comedy/');
 
 const LIFO = 'https://www.lifo.gr';
 
@@ -477,6 +487,13 @@ async function refreshAthens(env) {
     next.theatreFilters = t.filters;
   } catch (e) {
     next.errors.theatre = String(e.message || e).slice(0, 200);
+  }
+  try {
+    const t = await collectStandup();
+    next.standup = t.items;
+    next.standupFilters = t.filters;
+  } catch (e) {
+    next.errors.standup = String(e.message || e).slice(0, 200);
   }
   try {
     const c = await collectCinema();

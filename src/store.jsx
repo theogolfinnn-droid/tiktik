@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { getSyncState, markSynced, subscribeSync, trackQueuedFromPreviousSession } from './lib/sync';
 
@@ -29,6 +29,8 @@ export function AppProvider({ children }) {
   const [mealPlan, setMealPlan] = useState([]);
   const [favoriteKinds, setFavoriteKinds] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [mySchedule, setMySchedule] = useState(null);
+  const [sharedSchedules, setSharedSchedules] = useState([]);
   const [loaded, setLoaded] = useState({});
   const [docPending, setDocPending] = useState({});
   const [fromCache, setFromCache] = useState(true);
@@ -137,6 +139,15 @@ export function AppProvider({ children }) {
     unsubs.push(listen('favoriteKinds', setFavoriteKinds, base('favoriteKinds')));
     unsubs.push(listen('notes', setNotes, collection(db, 'users', userDoc.id, 'notes')));
     unsubs.push(listen('todos', setTodos, collection(db, 'users', userDoc.id, 'todos')));
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'households', hid, 'schedules', userDoc.id),
+        snapOpts,
+        (snap) => setMySchedule(snap.exists() ? { id: snap.id, ...snap.data() } : null),
+        (err) => console.error('schedule', err)
+      )
+    );
+    unsubs.push(listen('schedules', setSharedSchedules, query(base('schedules'), where('shared', '==', true))));
     return () => unsubs.forEach((u) => u());
   }, [hid, userDoc === undefined]);
 
@@ -157,6 +168,8 @@ export function AppProvider({ children }) {
     const pendingDocs = Object.values(docPending).reduce((a, b) => a + b, 0);
     const pendingCount = Math.max(sync.pendingOps, pendingDocs);
     const ctx = hid && me ? { hid, uid, userName: me.name } : null;
+    const schedules = Object.fromEntries(sharedSchedules.filter((x) => x.id !== uid).map((x) => [x.id, x]));
+    if (uid) schedules[uid] = mySchedule;
     return {
       uid,
       authUser,
@@ -176,6 +189,7 @@ export function AppProvider({ children }) {
       mealPlan,
       favoriteKinds,
       notes,
+      schedules,
       loaded,
       members,
       memberMap,
@@ -193,7 +207,7 @@ export function AppProvider({ children }) {
         status: pendingCount > 0 ? (online ? 'syncing' : 'pending') : online ? 'synced' : 'offline',
       },
     };
-  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, notes, loaded, docPending, fromCache, online, sync]);
+  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, notes, mySchedule, sharedSchedules, loaded, docPending, fromCache, online, sync]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

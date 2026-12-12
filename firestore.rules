@@ -55,8 +55,12 @@ service cloud.firestore {
         allow create: if isMember(hid) && request.resource.data.uid == request.auth.uid;
         allow update, delete: if false;
       }
+      match /schedules/{uid} {
+        allow read: if isMember(hid) && (request.auth.uid == uid || resource.data.shared == true);
+        allow write: if isMember(hid) && request.auth.uid == uid;
+      }
       match /{sub}/{id} {
-        allow read: if isMember(hid);
+        allow read: if isMember(hid) && sub != 'schedules';
         allow create, update, delete: if isMember(hid) && sub in ['items', 'stores', 'chores', 'togetherCategories', 'togetherItems', 'favorites', 'debts', 'recipes', 'mealPlan', 'favoriteKinds'];
       }
     }

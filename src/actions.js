@@ -607,6 +607,10 @@ export function deleteRecipe(ctx, recipe) {
   commit(b);
 }
 
+export function saveSchedule(ctx, patch) {
+  track(setDoc(ref(ctx, 'schedules', ctx.uid), { ...patch, updatedAt: now() }, { merge: true }), errorHandler);
+}
+
 export function setMeal(ctx, date, slot, meal) {
   track(setDoc(ref(ctx, 'mealPlan', date), { [slot]: meal || null, date }, { merge: true }), errorHandler);
 }

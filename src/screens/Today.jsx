@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { CalendarDays, ChevronRight, ClipboardList, HandCoins, Moon, ShoppingCart, Soup, Sparkles, Trophy, UtensilsCrossed } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChevronRight, ClipboardList, HandCoins, Moon, ShoppingCart, Soup, Sparkles, Trophy, UtensilsCrossed } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar, CheckButton, useToast } from '../components/ui';
 import { completeChore, restoreChore } from '../actions';
 import { addDays, daysBetween, dueLabel, LOCALE, parseDateStr, todayStr, toDateStr, toJsDate } from '../lib/dates';
 import { money } from './Owed';
+import { activitiesFor, activityLine, todayIndex, workLine } from './Schedule';
 import { confetti } from '../lib/confetti';
 
 const go = (r) => {
@@ -26,7 +27,7 @@ function emojiFor(h) {
 }
 
 export default function Today() {
-  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap } = useApp();
+  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules } = useApp();
   const toast = useToast();
   const now = new Date();
   const today = todayStr();
@@ -95,6 +96,33 @@ export default function Today() {
         </div>
         <p className="hero-summary">{summary.length ? summary.join(' · ') : 'Nothing pressing today. Enjoy it! ✨'}</p>
       </section>
+
+      {(() => {
+        const n = todayIndex(now);
+        const people = [me, partner].filter(Boolean).map((m) => {
+          const sc = schedules?.[m.uid];
+          const parts = [workLine(sc?.days?.[n]), ...activitiesFor(sc, n).map(activityLine)].filter(Boolean);
+          return { m, sc, parts };
+        }).filter((p) => p.sc && (p.m.uid === uid || p.sc.shared) && p.parts.length);
+        if (!people.length) return null;
+        return (
+          <section className="card tcard" onClick={() => go('schedule')}>
+            <div className="tcard-head">
+              <CalendarClock size={18} />
+              <h3>Today's schedule</h3>
+              <ChevronRight size={18} className="tcard-go" />
+            </div>
+            <ul className="mini-list">
+              {people.map(({ m, parts }) => (
+                <li key={m.uid} className="sched-today-row">
+                  <Avatar member={m} size={22} />
+                  <span>{parts.join(' · ')}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
 
       <section className="card tcard" onClick={() => go('meals')}>
         <div className="tcard-head">
