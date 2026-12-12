@@ -186,13 +186,12 @@ export default function Athens() {
       {data && tab === 'cinema' &&
         (data.cinema?.length ? (
           <>
-            <p className="hint-text">New films this week in Athens.</p>
             <ul className="list">
               {data.cinema.map((f, i) => (
                 <Row
                   key={i}
                   title={f.original && f.original !== f.title ? `${f.title} · ${f.original}` : f.title}
-                  meta={[f.genre, f.imdb ? `IMDb ${f.imdb}` : null].filter(Boolean).join(' · ')}
+                  meta={[f.new ? __t('New this week') : null, f.genre].filter(Boolean).join(' · ')}
                   sub={f.info}
                   link={f.link}
                   onSave={() => save({ title: f.title, notes: f.genre || null, link: f.link }, 'movies', 'Ταινίες')}

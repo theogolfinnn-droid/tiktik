@@ -504,7 +504,7 @@ export default {
   "Cinema": "Σινεμά",
   "Everything": "Όλα",
   "Football": "Ποδόσφαιρο",
-  "IMDb {0}": "IMDb {0}",
+  "New this week": "Νέα ταινία",
   "Looking at what's on…": "Ψάχνω τι παίζει…",
   "Matches": "Ματς",
   "Music": "Μουσική",

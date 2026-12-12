@@ -228,24 +228,51 @@ async function collectMusic(env) {
   }
 }
 
-async function collectTheatre(env) {
+const decode = (t) =>
+  String(t || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&rsquo;|&lsquo;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&[a-z]+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+
+async function collectTheatre() {
   const html = await page('https://www.more.com/gr-el/tickets/theater/');
-  const r = await listModel(
-    env,
-    `Από τη σελίδα εισιτηρίων θεάτρου, βγάλε ΜΟΝΟ τις παραστάσεις που παίζονται στην Αθήνα/Αττική (όχι Θεσσαλονίκη ή άλλες πόλεις) και που είναι σε εξέλιξη ή ξεκινούν τις επόμενες 3 εβδομάδες. Σημερινή ημερομηνία ${athensDate()}. Απάντησε JSON {"items":[{"title":"τίτλος με κανονικά πεζά-κεφαλαία","venue":"","dates":"π.χ. 12 Δεκ – 21 Ιαν","link":"πλήρες URL ή null"}]}.`,
-    htmlToLinkedText(html, 'https://www.more.com').slice(0, 60000)
-  );
-  return (r.items || []).filter((x) => x.title).slice(0, 80);
+  const out = [];
+  const seen = new Set();
+  const re = /<a[^>]*class="play-template__main"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const body = m[2];
+    const title = decode(body.match(/playinfo__title[^>]*>([\s\S]*?)<\/h3>/)?.[1]);
+    const dates = decode(body.match(/playinfo__date[^>]*>([\s\S]*?)<\/time>/)?.[1]);
+    const venue = decode(body.match(/PlayVenue[^>]*>([\s\S]*?)<\/span>/)?.[1]);
+    const region = body.match(/addressRegion"\s+content="([^"]*)"/)?.[1] || '';
+    const area = body.match(/addressLocality"\s+content="([^"]*)"/)?.[1] || '';
+    if (!title || (region && !/Αττικ/i.test(region))) continue;
+    const link = new URL(m[1], 'https://www.more.com').href;
+    if (seen.has(link)) continue;
+    seen.add(link);
+    out.push({ title, venue: [venue, area].filter(Boolean).join(', ') || null, dates, link });
+  }
+  if (!out.length) throw new Error('more.com no plays');
+  return out.slice(0, 150);
 }
 
 async function collectCinema(env) {
-  const html = await page('https://www.vrisko.gr/cinema/nees-tainies/athina/');
+  const html = await page('https://www.lifo.gr/guide/cinema');
+  const text = htmlToLinkedText(html, 'https://www.lifo.gr');
+  const at = Math.max(0, text.search(/ΝΕΕΣ ΤΑΙΝΙΕΣ|Νέες ταινίες/));
   const r = await listModel(
     env,
-    `Από τη σελίδα με τις νέες ταινίες της εβδομάδας στην Αθήνα, βγάλε κάθε ταινία μία φορά (αν υπάρχει μεταγλωττισμένη και με υπότιτλους, κράτα μία και γράψ' το στο info). Απάντησε JSON {"items":[{"title":"ελληνικός τίτλος","original":"πρωτότυπος τίτλος ή null","genre":"","info":"σκηνοθέτης, διάρκεια, πρωταγωνιστές, σύντομα","imdb":"βαθμός ή null","link":"πλήρες URL ή null"}]}.`,
-    htmlToLinkedText(html, 'https://www.vrisko.gr').slice(0, 60000)
+    `Από τον οδηγό σινεμά, βγάλε τις ταινίες που παίζονται τώρα στους κινηματογράφους της Αθήνας: πρώτα τις νέες της εβδομάδας (new=true) και μετά όσες συνεχίζονται (new=false). Κάθε ταινία μία φορά. Απάντησε JSON {"items":[{"title":"ελληνικός τίτλος","original":"πρωτότυπος τίτλος ή null","genre":"","info":"σκηνοθέτης/πρωταγωνιστές/έτος, σύντομα, ή null","new":true,"link":"πλήρες URL ή null"}]}.`,
+    text.slice(at, at + 50000)
   );
-  return (r.items || []).filter((x) => x.title).slice(0, 40);
+  return (r.items || []).filter((x) => x.title).slice(0, 60);
 }
 
 async function collectMatches(env, previous = []) {
@@ -274,7 +301,7 @@ async function refreshAthens(env) {
     }
   };
   await run('music', () => collectMusic(env));
-  await run('theatre', () => collectTheatre(env));
+  await run('theatre', () => collectTheatre());
   await run('cinema', () => collectCinema(env));
   await run('matches', () => collectMatches(env, prev.matches || []));
   next.updatedAt = new Date().toISOString();
