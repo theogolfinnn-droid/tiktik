@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { ClipboardPlus, MapPin, RotateCw } from 'lucide-react';
 import { useApp } from '../store';
 import { Chips, Empty, Field, useToast } from '../components/ui';
-import { addChore, favKinds, FAVORITE_KINDS } from '../actions';
+import { addChore, favKinds } from '../actions';
+import { isFoodKind } from '../lib/format';
 import { mapsUrl } from '../lib/format';
 import { todayStr } from '../lib/dates';
 
@@ -27,7 +28,7 @@ const shuffle = (arr) => {
 };
 
 export default function Wheel() {
-  const { members, favorites, ideas, togetherCats, ctx, uid } = useApp();
+  const { members, favorites, favoriteKinds, ideas, togetherCats, ctx, uid } = useApp();
   const toast = useToast();
   const [mode, setMode] = useState('who');
   const [task, setTask] = useState('');
@@ -48,8 +49,9 @@ export default function Wheel() {
     let list = [];
     if (mode === 'who') list = members.map((m) => ({ id: m.uid, label: m.uid === uid ? `${m.name} (you)` : m.name, member: m }));
     if (mode === 'eat') {
-      const food = favorites.filter((f) => favKinds(f).some((k) => ['restaurant', 'cafe', 'bar', 'sweets'].includes(k)) || !FAVORITE_KINDS.some((d) => favKinds(f).includes(d.id)));
-      list = (food.length ? food : favorites).map((f) => ({ id: f.id, label: f.name, fav: f }));
+      const customFood = new Set(favoriteKinds.filter((k) => isFoodKind(k)).map((k) => k.id));
+      const food = favorites.filter((f) => favKinds(f).some((k) => k === 'restaurant' || customFood.has(k)));
+      list = food.map((f) => ({ id: f.id, label: f.name, fav: f }));
     }
     if (mode === 'do') {
       const cat = Object.fromEntries(togetherCats.map((c) => [c.id, c]));
@@ -63,7 +65,7 @@ export default function Wheel() {
         .map((s, i) => ({ id: `c${i}`, label: s }));
     if (mode === 'who' && list.length === 1) list = [...list, { id: 'nobody', label: 'Nobody 😅' }];
     return list.length > MAX ? shuffle(list).slice(0, MAX) : list;
-  }, [mode, members, favorites, ideas, togetherCats, custom, uid, seed]);
+  }, [mode, members, favorites, favoriteKinds, ideas, togetherCats, custom, uid, seed]);
 
   const n = options.length;
   const seg = 360 / Math.max(n, 1);

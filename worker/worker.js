@@ -163,7 +163,7 @@ async function page(url) {
 
 const RA_QUERY = `query GET_EVENT_LISTINGS($filters: FilterInputDtoInput, $pageSize: Int, $page: Int) {
   eventListings(filters: $filters, pageSize: $pageSize, page: $page) {
-    data { event { id date startTime title contentUrl isTicketed attending venue { name } artists { name } } }
+    data { event { id date startTime endTime title contentUrl isTicketed attending venue { name } artists { name } } }
     totalResults
   }
 }`;
@@ -211,6 +211,8 @@ async function collectMusic(env) {
           title: e.title,
           date: String(e.date || '').slice(0, 10),
           time: String(e.startTime || '').slice(11, 16) || null,
+          start: e.startTime ? String(e.startTime).slice(0, 19) : null,
+          end: e.endTime ? String(e.endTime).slice(0, 19) : null,
           venue: e.venue?.name || null,
           artists: (e.artists || []).map((a) => a.name).slice(0, 8),
           going: e.attending || 0,
@@ -324,10 +326,6 @@ const TIA = 'https://www.thisisathens.org';
 const CITY_TAGS = [
   ['free', 'free=1'],
   ['exhibitions', 'category=exhibitions'],
-  ['family', 'category=family-friendly'],
-  ['music', 'category=music'],
-  ['outdoor', 'category=outdoor-life'],
-  ['performing', 'category=performing-arts'],
 ];
 
 function tiaCards(html) {
@@ -359,7 +357,19 @@ async function tiaList(query, maxPages) {
   return [...all.values()];
 }
 
-async function collectCity() {
+const CIA = 'https://cultureisathens.gr';
+const ACTIVITY_KINDS = 'music (συναυλία/μουσική), exhibition (έκθεση), kids (για παιδιά), theatre (θέατρο/χορός/παράσταση), walk (βόλτα/ξενάγηση/γιορτινή διαδρομή), market (αγορά/bazaar), workshop (εργαστήρι), cinema (προβολή), talk (ομιλία/συζήτηση/βιβλίο), sport (αθλητικό/τρέξιμο/πατινάζ), festive (γιορτινή εγκατάσταση/φωταγώγηση/χωριό), other';
+
+function activityRules(today) {
+  return `Σημερινή ημερομηνία ${today}. Βγάλε ΣΥΓΚΕΚΡΙΜΕΝΕΣ δραστηριότητες που μπορεί να πάει κάποιος στην Αθήνα, όχι γενικές κατηγορίες ή περιγραφές προγραμμάτων. Αν ένα κείμενο είναι ομπρέλα με πολλές εκδηλώσεις (π.χ. «Christmas in Athens: Concerts» με λίστα ημερομηνιών), βγάλε ΚΑΘΕ εκδήλωση της λίστας ξεχωριστά με τη δική της ημερομηνία, ώρα και τόπο. Παράλειψε εκδηλώσεις κλειστές για το κοινό (π.χ. επισκέψεις σε νοσοκομεία) και ό,τι έχει ήδη τελειώσει. Τίτλος στα ελληνικά (κράτα τα κύρια ονόματα όπως είναι), σύντομος και περιγραφικός, π.χ. «Χριστουγεννιάτικη μουσική βόλτα στο Σύνταγμα». Απάντησε JSON {"items":[{"title":"","from":"YYYY-MM-DD","to":"YYYY-MM-DD ή ίδιο με from","time":"HH:MM ή null","place":"χώρος ή πλατεία ή null","area":"γειτονιά ή null","free":true/false/null,"kind":"ένα από: ${ACTIVITY_KINDS}","link":"πλήρες URL της σελίδας της εκδήλωσης ή null"}]}.`;
+}
+
+function isUmbrella(e) {
+  const span = e.from && e.to ? (Date.parse(e.to) - Date.parse(e.from)) / 86400000 : 0;
+  return /christmas in athens|across the city|programme|program\b|festival|season/i.test(e.title) || (!e.area && span > 6);
+}
+
+async function collectCity(env) {
   const today = athensDate();
   const base = await tiaList('', 7);
   const map = new Map(base.map((e) => [e.id, { ...e, tags: [] }]));
@@ -371,8 +381,71 @@ async function collectCity() {
       }
     } catch {}
   }
-  const items = [...map.values()].filter((e) => !e.to || e.to >= today).sort((a, b) => (a.from || '').localeCompare(b.from || ''));
-  if (!items.length) throw new Error('thisisathens no events');
+  const current = [...map.values()].filter((e) => !e.to || e.to >= today);
+  const umbrellas = current.filter(isUmbrella).slice(0, 8);
+  const plain = current.filter((e) => !umbrellas.includes(e));
+  const out = plain.map((e) => ({
+    id: e.id,
+    title: e.title,
+    from: e.from,
+    to: e.to,
+    time: null,
+    place: null,
+    area: e.area,
+    free: e.tags.includes('free'),
+    kind: e.tags.includes('exhibitions') ? 'exhibition' : null,
+    link: e.link,
+    src: 'tia',
+  }));
+
+  const texts = [];
+  for (const u of umbrellas) {
+    try {
+      const html = await page(u.link);
+      const main = html.slice(Math.max(0, html.search(/<article|<main/)), html.search(/<footer/) > 0 ? html.search(/<footer/) : undefined);
+      texts.push(`### ${u.title} (${u.link})${u.tags.includes('free') ? ' [δωρεάν]' : ''}\n${htmlToText(main).slice(0, 7000)}`);
+    } catch {}
+  }
+  try {
+    for (let p = 1; p <= 3; p++) {
+      const html = await page(`${CIA}/event-listing-1/${p > 1 ? `page/${p}/` : ''}`);
+      const seg = html.slice(Math.max(0, html.indexOf('gt-event-style')));
+      if (!seg.includes('gt-event-style')) break;
+      texts.push(`### cultureisathens.gr σελίδα ${p} (Δήμος Αθηναίων, οι περισσότερες δωρεάν)\n${htmlToLinkedText(seg.slice(0, 120000), CIA).slice(0, 15000)}`);
+      if (!html.includes(`event-listing-1/page/${p + 1}/`)) break;
+    }
+  } catch {}
+
+  const chunks = [];
+  let cur = '';
+  for (const t of texts) {
+    if ((cur + t).length > 40000 && cur) {
+      chunks.push(cur);
+      cur = '';
+    }
+    cur += `${t}\n\n`;
+  }
+  if (cur) chunks.push(cur);
+  for (const [ci, chunk] of chunks.slice(0, 3).entries()) {
+    try {
+      const r = await listModel(env, activityRules(today), chunk);
+      (r.items || []).forEach((x, i) => {
+        if (!x.title || !x.from || (x.to || x.from) < today) return;
+        out.push({ id: `act${ci}-${i}-${x.from}`, title: x.title, from: x.from, to: x.to || x.from, time: x.time || null, place: x.place || null, area: x.area || null, free: x.free === true, kind: x.kind || 'other', link: x.link || null, src: 'act' });
+      });
+    } catch {}
+  }
+
+  const seen = new Set();
+  const items = out
+    .filter((e) => {
+      const k = `${e.title.toLowerCase()}|${e.from}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => `${a.from}${a.time || ''}`.localeCompare(`${b.from}${b.time || ''}`));
+  if (!items.length) throw new Error('no city activities');
   return items;
 }
 
@@ -531,7 +604,7 @@ const KIND_OF = { music: 'music', concerts: 'concert', theatre: 'theatre', stand
 function announceItem(kind, x) {
   if (kind === 'music') return { id: x.id, title: x.title, sub: [x.venue, x.date].filter(Boolean).join(' · '), when: x.date, link: x.link, score: x.going || 0 };
   if (kind === 'cinema') return { id: x.link, title: x.title, sub: x.genre || x.original || '', link: x.link, score: x.new ? 5 : 0 };
-  if (kind === 'city') return { id: x.id, title: x.title, sub: [x.area, x.from && x.to && x.from !== x.to ? `${x.from} → ${x.to}` : x.from].filter(Boolean).join(' · '), when: x.from, link: x.link, free: x.tags?.includes('free') || false, score: x.tags?.includes('free') ? 3 : 1 };
+  if (kind === 'city') return { id: `${x.title}|${x.from}`, title: x.title, sub: [x.place || x.area, x.from && x.to && x.from !== x.to ? `${x.from} → ${x.to}` : x.from, x.time].filter(Boolean).join(' · '), when: x.from, link: x.link, free: !!x.free, score: x.free ? 3 : 1 };
   return { id: x.link, title: x.title, sub: [x.venue, x.dates].filter(Boolean).join(' · '), when: x.days?.[0] || null, link: x.link, score: x.new ? 4 : 1 };
 }
 
@@ -539,7 +612,7 @@ async function announce(env, key, list, feed, today) {
   if (!env.ATHENS || !Array.isArray(list) || !list.length) return;
   const kind = KIND_OF[key];
   const items = list.map((x) => announceItem(kind, x)).filter((x) => x.id);
-  const seenKey = `seen:${key}`;
+  const seenKey = key === 'city' ? 'seen:city2' : `seen:${key}`;
   const seen = await env.ATHENS.get(seenKey, 'json');
   const ids = new Set(seen || []);
   if (seen) {
@@ -579,7 +652,9 @@ async function refreshAthens(env, part = 'all') {
   }
   if (part === 'all' || part === 'b') {
     await store('matches', () => collectMatches(env, prev.matches || []));
-    await store('city', () => collectCity());
+  }
+  if (part === 'all' || part === 'c') {
+    await store('city', () => collectCity(env));
   }
   const cutoff = athensDate(new Date(), -21);
   const known = new Set(oldFeed.map((x) => `${x.kind}:${x.id}`));
@@ -671,6 +746,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     const minute = new Date(event.scheduledTime).getUTCMinutes();
-    ctx.waitUntil(refreshAthens(env, minute >= 30 ? 'b' : 'a'));
+    ctx.waitUntil(refreshAthens(env, minute >= 30 ? 'b' : minute >= 15 ? 'c' : 'a'));
   },
 };

@@ -152,25 +152,21 @@ function WeekPlan() {
   const planMap = Object.fromEntries(mealPlan.map((p) => [p.id, p]));
   const recipeMap = Object.fromEntries(recipes.map((r) => [r.id, r]));
 
-  const weekIngredients = [];
-  const plannedRecipes = new Set();
+  const [choose, setChoose] = useState(null);
+  const plannedDishes = [];
   for (const d of days) {
-    for (const s of SLOTS) {
+    for (const sl of SLOTS) {
       if (d < today) continue;
-      for (const dish of mealDishes(planMap[d]?.[s.id])) {
+      mealDishes(planMap[d]?.[sl.id]).forEach((dish, i) => {
         const r = dish.recipeId && recipeMap[dish.recipeId];
-        if (r) {
-          plannedRecipes.add(r.name);
-          const factor = r.servings && dish.servings ? dish.servings / r.servings : 1;
-          weekIngredients.push(...scaleIngredients(r.ingredients || [], factor));
-        }
-      }
+        if (r && (r.ingredients || []).length) plannedDishes.push({ key: `${d}-${sl.id}-${i}`, date: d, slot: sl, recipe: r, servings: dish.servings || r.servings || null });
+      });
     }
   }
 
   const sendWeek = () => {
-    if (!weekIngredients.length) return toast('No planned recipes with ingredients in these days', { tone: 'warn' });
-    setReview({ ingredients: weekIngredients, label: `for ${[...plannedRecipes].join(', ')}` });
+    if (!plannedDishes.length) return toast('No planned recipes with ingredients in these days', { tone: 'warn' });
+    setChoose(plannedDishes);
   };
 
   return (
@@ -219,8 +215,71 @@ function WeekPlan() {
       </button>
       {recipes.length === 0 && <p className="hint-text center">Tip: save recipes with their ingredients in the Recipes tab, then plan them here.</p>}
       {pick && <MealPicker {...pick} current={planMap[pick.date]?.[pick.slot]} onClose={() => setPick(null)} />}
+      {choose && (
+        <PlanShopping
+          dishes={choose}
+          onClose={() => setChoose(null)}
+          onNext={(r) => {
+            setChoose(null);
+            setReview(r);
+          }}
+        />
+      )}
       {review && <ShoppingReview {...review} onClose={() => setReview(null)} />}
     </>
+  );
+}
+
+function PlanShopping({ dishes, onClose, onNext }) {
+  const [rows, setRows] = useState(() => dishes.map((d) => ({ ...d, selected: true, servings: d.servings || d.recipe.servings || 4 })));
+  const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const chosen = rows.filter((r) => r.selected);
+  const next = () => {
+    const ingredients = chosen.flatMap((r) => scaleIngredients(r.recipe.ingredients || [], r.recipe.servings ? r.servings / r.recipe.servings : 1));
+    onNext({ ingredients, label: `for ${[...new Set(chosen.map((r) => r.recipe.name))].join(', ')}` });
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Which recipes?"
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary grow" onClick={next} disabled={!chosen.length}>
+            <ShoppingCart size={17} /> {__tt('Next ({0})', [chosen.length])}
+          </button>
+        </>
+      }
+    >
+      <p className="sheet-text">Tick the dishes you want to shop for. Ingredients are scaled to the servings you set.</p>
+      <div className="plan-shop-tools">
+        <button className="link small" onClick={() => setRows((rs) => rs.map((r) => ({ ...r, selected: true })))}>
+          Select all
+        </button>
+        <button className="link small" onClick={() => setRows((rs) => rs.map((r) => ({ ...r, selected: false })))}>
+          Select none
+        </button>
+      </div>
+      <ul className="review-list plan-shop">
+        {rows.map((r) => (
+          <li key={r.key} className={r.selected ? '' : 'off'}>
+            <label className="review-check">
+              <input type="checkbox" checked={r.selected} onChange={(e) => update(r.key, { selected: e.target.checked })} />
+              <span className="review-name">
+                <strong>{r.recipe.name}</strong>
+                <span className="muted small">
+                  {dayFmt.format(parseDateStr(r.date))} · {__t(r.slot.label)}
+                </span>
+              </span>
+            </label>
+            {r.selected && <ServingsStepper value={r.servings} base={r.recipe.servings || null} onChange={(n) => update(r.key, { servings: n })} />}
+          </li>
+        ))}
+      </ul>
+    </Sheet>
   );
 }
 

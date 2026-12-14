@@ -652,6 +652,10 @@ export function addFavoriteKind(ctx, label, icon, order) {
   return r.id;
 }
 
+export function updateFavoriteKind(ctx, kind, patch) {
+  track(updateDoc(ref(ctx, 'favoriteKinds', kind.id), patch), errorHandler);
+}
+
 export function deleteFavoriteKind(ctx, kind) {
   const b = writeBatch(db);
   b.delete(ref(ctx, 'favoriteKinds', kind.id));

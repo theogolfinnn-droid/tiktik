@@ -87,6 +87,16 @@ export const STORE_ICON_GROUPS = [
 
 export const STORE_ICONS = STORE_ICON_GROUPS.flatMap((g) => g.icons);
 
+export const PLACE_ICON_GROUPS = [
+  { label: 'Food', icons: ['🍽️', '🍕', '🍔', '🌯', '🥙', '🍣', '🍜', '🍝', '🥗', '🥩', '🍗', '🐟', '🦐', '🦞', '🍛', '🌮', '🥘', '🍲', '🥟', '🍱', '🧆', '🥪', '🍖', '🥞', '🍳', '🌭', '🍟', '🫕'] },
+  { label: 'Coffee & sweets', icons: ['☕', '🍵', '🧋', '🥐', '🧇', '🍰', '🧁', '🍦', '🍩', '🍪', '🍫', '🥧'] },
+  { label: 'Drinks & nightlife', icons: ['🍸', '🍹', '🍷', '🍺', '🍻', '🥂', '🥃', '🍾', '🎧', '🪩', '🎷', '🎤'] },
+  { label: 'Culture & fun', icons: ['🎭', '🎬', '🎨', '🏛️', '📚', '🎵', '🎲', '🎳', '🎮', '🎡', '🎪', '🖼️'] },
+  { label: 'Outdoors & travel', icons: ['🌳', '🏖️', '🌊', '⛰️', '🥾', '🏕️', '🚲', '⛵', '🌅', '🏝️', '🌄', '🧺'] },
+  { label: 'Shops & wellness', icons: ['🛍️', '👗', '💐', '🪴', '🧖', '💆', '💅', '🏋️', '🧘', '🏊', '📍', '⭐'] },
+];
+
+
 export const UNIT_SUGGESTIONS = ['pcs', 'kg', 'g', 'Liters', 'ml', 'pack', 'bottle', 'box', 'bunch', 'τεμ.', 'κιλά', 'γρ.', 'λίτρα', 'πακέτο', 'μπουκάλι', 'κουτί', 'ματσάκι'];
 
 const CATEGORY_HINTS = [
@@ -110,7 +120,7 @@ export function suggestCategoryIcon(name) {
   return '⭐';
 }
 
-export const CATEGORY_ICONS = ['✈️', '🎬', '🎭', '🍽️', '🎵', '🥾', '📚', '🏛️', '🎲', '🏖️', '⚽', '🏡', '🍷', '☕', '🎨', '🎉', '💆', '🚗', '⛷️', '⭐'];
+export const CATEGORY_ICONS = ['✈️', '🎬', '🎭', '🍽️', '🎵', '🎸', '🎧', '🥾', '📚', '🏛️', '🖼️', '🎲', '🎳', '🎮', '🏖️', '🏕️', '⛰️', '🌳', '🚲', '⚽', '🏀', '🏊', '🧘', '🏡', '🍷', '🍸', '☕', '🍰', '🎨', '🎉', '🎤', '🎪', '💆', '🛍️', '🚗', '⛷️', '📸', '🧩', '🎁', '⭐'];
 
 export const mapsUrl = (name, area) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, area].filter(Boolean).join(' '))}`;
 
@@ -119,6 +129,8 @@ export function parseNameArea(text) {
   return { name: name.trim(), area: rest.join(',').trim() || null };
 }
 
+const FOOD_ICONS = new Set(['🍽️', '🍕', '🍔', '🌯', '🥙', '🍣', '🍜', '🥗', '🍝', '🥩', '🍗', '🐟', '🦐', '🍛', '🌮', '🥘', '🍲', '🍤', '🥟', '🍱', '🧆', '🥪', '🍖', '🦞', '🥞', '🍳']);
+export const isFoodKind = (k) => !!k && (FOOD_ICONS.has(k.icon) || /εστιατ|ταβερν|ψητοπ|σουβλ|πιτσ|pizza|burger|μπεργκ|μεζε|ψαρ|φαγ|κουζιν|sushi|σουσι|brunch|μπραντς|street food|γυρ|κρεπ|ουζερ|τσιπουρ|ασιατ|ιταλ|μεξικ|ινδικ|κινεζ|γιαπων|vegan|βιγκαν|seafood|grill|ψητ|restaurant|food/.test(normalize(k.label || k.name || '')));
 export const isFoodCategory = (cat) => !!cat && (cat.id === 'food' || /εστιατ|restaur|φαγητ|food/.test(normalize(cat.name)));
 
 export function scaleAmount(q, factor) {

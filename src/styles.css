@@ -2727,3 +2727,40 @@ a.icon-btn {
   margin-top: 2px;
   color: var(--accent-strong);
 }
+
+.new-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.new-kind input {
+  flex: 1;
+  min-width: 0;
+}
+.new-kind-icon {
+  font-size: 20px;
+}
+.icon-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.add-cat-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.plan-shop li {
+  flex-wrap: wrap;
+}
+.plan-shop .servings {
+  margin-left: auto;
+}
+.plan-shop-tools {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 6px;
+}

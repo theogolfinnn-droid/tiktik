@@ -8,7 +8,7 @@ import { addIdea, saveAthensWatch } from '../actions';
 import { LOCALE, addDays, todayStr } from '../lib/dates';
 import { nextFreeMuseumDays } from '../lib/museums';
 
-const CACHE = 'tiktik-athens-3';
+const CACHE = 'tiktik-athens-4';
 const SEEN = 'tiktik-athens-seen';
 const athensUrl = recipeAiUrl ? recipeAiUrl.replace(/\/+$/, '') + '/athens' : '';
 
@@ -55,6 +55,7 @@ function useAthens() {
       let d;
       if (refresh) {
         await get('POST', 'a');
+        await get('POST', 'c');
         d = await get('POST', 'b');
       } else d = await get('GET');
       setData(d);
@@ -371,23 +372,48 @@ function NewsTab({ feed, save }) {
   );
 }
 
-const CITY_FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'free', label: 'Free', icon: '🆓' },
-  { id: 'exhibitions', label: 'Exhibitions', icon: '🖼' },
-  { id: 'family', label: 'Family', icon: '👨‍👩‍👧' },
-  { id: 'music', label: 'Music', icon: '🎶' },
-  { id: 'performing', label: 'Performances', icon: '💃' },
-  { id: 'outdoor', label: 'Outdoors', icon: '🌳' },
-];
+const ACT_KINDS = {
+  music: { icon: '🎶', label: 'Music' },
+  exhibition: { icon: '🖼', label: 'Exhibitions' },
+  kids: { icon: '🧸', label: 'For kids' },
+  theatre: { icon: '🎭', label: 'Performances' },
+  walk: { icon: '🚶', label: 'Walks & tours' },
+  market: { icon: '🛍', label: 'Markets' },
+  workshop: { icon: '✂️', label: 'Workshops' },
+  cinema: { icon: '🎬', label: 'Screenings' },
+  talk: { icon: '🎙', label: 'Talks' },
+  sport: { icon: '🏃', label: 'Sport' },
+  festive: { icon: '✨', label: 'Festive' },
+  other: { icon: '📍', label: 'Other' },
+};
+
+const spanDays = (e) => (e.from && e.to ? Math.round((Date.parse(e.to) - Date.parse(e.from)) / 86400000) : 0);
 
 function CityTab({ items, save }) {
   const today = todayStr();
-  const [tag, setTag] = useState('all');
+  const [kind, setKind] = useState('all');
   const [when, setWhen] = useState('all');
+  const [onlyFree, setOnlyFree] = useState(false);
   const days = whenDays(when, today);
   const free = nextFreeMuseumDays(today, 3);
-  const shown = items.filter((e) => (tag === 'all' || e.tags?.includes(tag)) && (!days || days.some((d) => (!e.from || e.from <= d) && (!e.to || e.to >= d))));
+  const kindOf = (e) => (ACT_KINDS[e.kind] ? e.kind : 'other');
+  const matchesWhen = (e) => !days || days.some((d) => (!e.from || e.from <= d) && (!e.to || e.to >= d));
+  const base = items.filter((e) => (!e.to || e.to >= today) && (!onlyFree || e.free) && matchesWhen(e));
+  const shown = base.filter((e) => kind === 'all' || kindOf(e) === kind);
+  const ongoing = shown.filter((e) => spanDays(e) >= 2 && e.from <= today);
+  const dated = shown.filter((e) => !ongoing.includes(e));
+  const groups = [...new Set(dated.map((e) => (e.from < today ? today : e.from)))].sort();
+  const counts = {};
+  base.forEach((e) => (counts[kindOf(e)] = (counts[kindOf(e)] || 0) + 1));
+  const row = (e, long) => (
+    <Row
+      key={e.id}
+      title={`${ACT_KINDS[kindOf(e)].icon} ${e.title}`}
+      meta={[e.free ? __t('Free') : null, long ? __tt('until {0}', [shortDate(e.to)]) : e.to && e.to !== e.from ? `${shortDate(e.from)} – ${shortDate(e.to)}` : null, e.time, e.place, e.area].filter(Boolean).join(' · ')}
+      link={e.link}
+      onSave={() => save({ title: e.title, notes: [e.place, e.area, e.time].filter(Boolean).join(' · ') || null, link: e.link, date: long ? null : e.from }, 'outings', 'Εκδρομές')}
+    />
+  );
   return (
     <>
       <div className="card museum-card">
@@ -397,24 +423,29 @@ function CityTab({ items, save }) {
           <div className="muted small">{free.map((d) => (d === today ? __t('Today') : fmtDay(d))).join(' · ')}</div>
         </div>
       </div>
-      <Chips options={CITY_FILTERS.map((f) => ({ ...f, count: f.id === 'all' ? items.length : items.filter((e) => e.tags?.includes(f.id)).length }))} value={tag} onChange={setTag} />
       <div className="filters athens-filters">
         <SelectFilter value={when} onChange={setWhen} icon={<CalendarDays size={15} />} options={WHEN} />
+        <button className={`chip ${onlyFree ? 'active' : ''}`} onClick={() => setOnlyFree(!onlyFree)} aria-pressed={onlyFree}>
+          🆓 {__t('Free only')}
+        </button>
       </div>
-      {shown.length ? (
-        <ul className="list">
-          {shown.map((e) => (
-            <Row
-              key={e.id}
-              title={e.title}
-              meta={[e.tags?.includes('free') ? __t('Free') : null, e.from ? (e.to && e.to !== e.from ? `${shortDate(e.from)} – ${shortDate(e.to)}` : shortDate(e.from)) : null, e.area].filter(Boolean).join(' · ')}
-              link={e.link}
-              onSave={() => save({ title: e.title, notes: e.area || null, link: e.link, date: e.from || null }, 'outings', 'Εκδρομές')}
-            />
-          ))}
-        </ul>
-      ) : (
-        <Empty icon={<Landmark size={34} />} title="Nothing found" text="Try other filters." />
+      <Chips
+        options={[{ id: 'all', label: 'All', count: base.length }, ...Object.entries(ACT_KINDS).filter(([k]) => counts[k]).map(([k, v]) => ({ id: k, label: v.label, icon: v.icon, count: counts[k] }))]}
+        value={counts[kind] || kind === 'all' ? kind : 'all'}
+        onChange={setKind}
+      />
+      {shown.length === 0 && <Empty icon={<Landmark size={34} />} title="Nothing found" text="Try other filters." />}
+      {groups.map((d) => (
+        <section key={d}>
+          <h3 className="section-title">{d === today ? __t('Today') : d === addDays(today, 1) ? __t('Tomorrow') : fmtDay(d)}</h3>
+          <ul className="list">{dated.filter((e) => (e.from < today ? today : e.from) === d).map((e) => row(e, false))}</ul>
+        </section>
+      ))}
+      {ongoing.length > 0 && (
+        <section>
+          <h3 className="section-title">{__t('Running now')}</h3>
+          <ul className="list">{ongoing.map((e) => row(e, true))}</ul>
+        </section>
       )}
     </>
   );
@@ -465,9 +496,22 @@ export default function Athens() {
     toast(__tt('Saved to Together: {0}', [v.title]));
   };
 
-  const music = useMemo(() => (data?.music || []).filter((e) => e.date >= today && e.date <= addDays(today, 6)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))), [data, today]);
+  const nowMs = Date.now();
+  const isLive = (e) => {
+    const st = e.start ? Date.parse(e.start) : NaN;
+    const en = e.end ? Date.parse(e.end) : NaN;
+    return st <= nowMs && en > nowMs && en - st <= 48 * 3600 * 1000;
+  };
+  const music = useMemo(
+    () =>
+      (data?.music || [])
+        .filter((e) => (e.date >= today && e.date <= addDays(today, 6)) || isLive(e))
+        .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))),
+    [data, today]
+  );
+  const liveCount = music.filter(isLive).length;
   const musicDays = useMemo(() => [...new Set(music.map((e) => e.date))].sort(), [music]);
-  const shownMusic = day === 'all' ? music : music.filter((e) => e.date === day);
+  const shownMusic = day === 'all' ? music : day === 'live' ? music.filter(isLive) : music.filter((e) => e.date === day && !isLive(e));
 
   const matches = useMemo(
     () => (data?.matches || []).filter((m) => m.date >= today && m.date <= addDays(today, 7) && (sport === 'all' || m.sport === sport) && (!onlyTop || m.top)),
@@ -514,8 +558,12 @@ export default function Athens() {
         <>
           <Chips
             className="athens-days"
-            options={[{ id: 'all', label: 'This week', count: music.length }, ...musicDays.map((d) => ({ id: d, label: shortDay(d, today), count: music.filter((e) => e.date === d).length }))]}
-            value={musicDays.includes(day) ? day : 'all'}
+            options={[
+              { id: 'all', label: 'This week', count: music.length },
+              ...(liveCount ? [{ id: 'live', label: 'On now', icon: '🔴', count: liveCount }] : []),
+              ...musicDays.filter((d) => d >= today).map((d) => ({ id: d, label: shortDay(d, today), count: music.filter((e) => e.date === d && !isLive(e)).length })),
+            ]}
+            value={musicDays.includes(day) || (day === 'live' && liveCount) ? day : 'all'}
             onChange={setDay}
           />
           {shownMusic.length ? (
@@ -524,7 +572,7 @@ export default function Athens() {
                 <Row
                   key={e.id}
                   title={e.title}
-                  meta={[shortDay(e.date, today) + (e.time ? ` ${e.time}` : ''), e.venue].filter(Boolean).join(' · ')}
+                  meta={[isLive(e) ? `🔴 ${__t('On now')}${e.end ? ` · ${__tt('until {0}', [e.end.slice(11, 16)])}` : ''}` : shortDay(e.date, today) + (e.time ? ` ${e.time}` : ''), e.venue].filter(Boolean).join(' · ')}
                   sub={[e.artists?.length ? e.artists.join(', ') : null, e.going ? __tt('{0} going', [e.going]) : null].filter(Boolean).join(' · ')}
                   link={e.link}
                   onSave={() => save({ title: e.title, notes: [e.venue, e.time].filter(Boolean).join(' · ') || null, link: e.link, date: e.date }, 'concerts', 'Συναυλίες')}

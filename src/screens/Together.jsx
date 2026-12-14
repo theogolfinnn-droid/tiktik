@@ -12,6 +12,7 @@ import {
   FAVORITE_KINDS,
   favKinds,
   addFavoriteKind,
+  updateFavoriteKind,
   deleteFavoriteKind,
   seedTogether,
   setIdeaDone,
@@ -19,7 +20,7 @@ import {
   updateIdea,
   updateTogetherCategory,
 } from '../actions';
-import { CATEGORY_ICONS, isFoodCategory, mapsUrl, matches, normalize, parseNameArea, suggestCategoryIcon, suggestStoreIcon } from '../lib/format';
+import { CATEGORY_ICONS, PLACE_ICON_GROUPS, isFoodCategory, mapsUrl, matches, normalize, parseNameArea, suggestCategoryIcon, suggestStoreIcon } from '../lib/format';
 import { dueLabel, formatDate, parseDateStr, todayStr, toJsDate } from '../lib/dates';
 import { confetti } from '../lib/confetti';
 
@@ -125,12 +126,13 @@ function Ideas() {
       <form className="quick-add" onSubmit={submit}>
         <label className="quick-store" title="Category">
           <span>{target?.icon || '⭐'}</span>
-          <select value={targetCat || ''} onChange={(e) => setQuickCat(e.target.value)} aria-label="Category">
+          <select value={targetCat || ''} onChange={(e) => (e.target.value === '__new' ? setManage(true) : setQuickCat(e.target.value))} aria-label="Category">
             {togetherCats.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.icon} {c.name}
               </option>
             ))}
+            <option value="__new">➕ {__t('New category…')}</option>
           </select>
         </label>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Add to ${target?.name || 'ideas'}…`} aria-label="Quick add idea" enterKeyHint="done" />
@@ -147,6 +149,9 @@ function Ideas() {
 
       <div className="chips-row">
         <Chips options={chipOptions} value={cat} onChange={setCat} />
+        <button className="chip dashed add-cat-chip" onClick={() => setManage(true)}>
+          <Plus size={14} /> Category
+        </button>
         <button className="icon-btn" onClick={() => setManage(true)} aria-label="Edit categories" title="Edit categories">
           <Settings2 size={19} />
         </button>
@@ -238,6 +243,15 @@ function IdeaSheet({ idea, draft, onClose }) {
     idea ? { title: idea.title, categoryId: idea.categoryId, date: idea.date || '', link: idea.link || '', notes: idea.notes || '', done: !!idea.done } : { title: '', date: '', link: '', notes: '', ...draft }
   );
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e?.target ? e.target.value : e }));
+  const [newCat, setNewCat] = useState(null);
+  const createCat = () => {
+    const n = (newCat || '').trim();
+    if (!n) return setNewCat(null);
+    const existing = togetherCats.find((c) => normalize(c.name) === normalize(n));
+    const id = existing ? existing.id : addTogetherCategory(ctx, n, suggestCategoryIcon(n), togetherCats.length);
+    setV((p) => ({ ...p, categoryId: id }));
+    setNewCat(null);
+  };
   const valid = v.title?.trim();
   const cat = togetherCats.find((c) => c.id === v.categoryId);
   const alreadyFav = idea && favorites.some((f) => normalize(f.name) === normalize(idea.title));
@@ -288,6 +302,31 @@ function IdeaSheet({ idea, draft, onClose }) {
                 {c.name}
               </button>
             ))}
+            {newCat === null ? (
+              <button type="button" className="chip dashed" onClick={() => setNewCat('')}>
+                <Plus size={14} /> New category
+              </button>
+            ) : (
+              <span className="new-kind">
+                <span className="new-kind-icon">{newCat.trim() ? suggestCategoryIcon(newCat) : '⭐'}</span>
+                <input
+                  value={newCat}
+                  onChange={(e) => setNewCat(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      createCat();
+                    }
+                  }}
+                  placeholder="e.g. Μουσεία"
+                  autoFocus
+                  aria-label="New category name"
+                />
+                <button type="button" className="quick-btn primary" onClick={createCat} disabled={!newCat.trim()} aria-label="Add category">
+                  <Plus size={18} />
+                </button>
+              </span>
+            )}
           </div>
         </div>
         <Field label="Date (optional)">
@@ -397,6 +436,8 @@ function CategoriesSheet({ onClose }) {
     </Sheet>
   );
 }
+
+const suggestKindIcon = (label) => (suggestCategoryIcon(label) === '⭐' ? suggestStoreIcon(label) : suggestCategoryIcon(label));
 
 function useAllKinds() {
   const { favoriteKinds } = useApp();
@@ -555,6 +596,8 @@ function FavoriteSheet({ fav, draft, onClose }) {
       : { name: '', kinds: ['restaurant'], area: '', cuisine: '', notes: '', link: '', ...draft }
   );
   const [newKind, setNewKind] = useState(null);
+  const [newIcon, setNewIcon] = useState(null);
+  const [iconFor, setIconFor] = useState(null);
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e?.target ? e.target.value : e }));
   const valid = v.name?.trim() && v.kinds.length;
   const areas = useMemo(() => [...new Set(favorites.map((f) => f.area).filter(Boolean))], [favorites]);
@@ -570,10 +613,11 @@ function FavoriteSheet({ fav, draft, onClose }) {
     if (existing) {
       if (!v.kinds.includes(existing.id)) toggleKind(existing.id);
     } else {
-      const id = addFavoriteKind(ctx, label, suggestCategoryIcon(label) === '⭐' ? suggestStoreIcon(label) : suggestCategoryIcon(label), favoriteKinds.length);
+      const id = addFavoriteKind(ctx, label, newIcon || suggestKindIcon(label), favoriteKinds.length);
       setV((p) => ({ ...p, kinds: [...p.kinds, id] }));
     }
     setNewKind(null);
+    setNewIcon(null);
   };
 
   const removeKind = async (k) => {
@@ -627,7 +671,16 @@ function FavoriteSheet({ fav, draft, onClose }) {
             {allKinds.map((k) => (
               <span key={k.id} className="chip-wrap">
                 <button type="button" className={`chip ${v.kinds.includes(k.id) ? 'active' : ''}`} onClick={() => toggleKind(k.id)} aria-pressed={v.kinds.includes(k.id)}>
-                  <span className="chip-icon">{k.icon}</span>
+                  <span
+                    className="chip-icon"
+                    onClick={(e) => {
+                      if (!k.custom) return;
+                      e.stopPropagation();
+                      setIconFor(iconFor === k.id ? null : k.id);
+                    }}
+                  >
+                    {k.icon}
+                  </span>
                   {k.label}
                 </button>
                 {k.custom && (
@@ -643,18 +696,47 @@ function FavoriteSheet({ fav, draft, onClose }) {
               </button>
             ) : (
               <span className="new-kind">
+                <span className="new-kind-icon">{newIcon || (newKind.trim() ? suggestKindIcon(newKind) : '⭐')}</span>
                 <input
                   value={newKind}
                   onChange={(e) => setNewKind(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && createKind(e)}
-                  onBlur={createKind}
                   placeholder="e.g. Καφέ-μπαρ"
                   autoFocus
                   aria-label="New category name"
                 />
+                <button type="button" className="quick-btn primary" onClick={createKind} disabled={!newKind.trim()} aria-label="Add category">
+                  <Plus size={18} />
+                </button>
               </span>
             )}
           </div>
+          {(newKind !== null || iconFor) && (
+            <div className="icon-groups">
+              <span className="muted small">{iconFor ? __t('Pick an icon') : __t('Pick an icon for the new category')}</span>
+              {PLACE_ICON_GROUPS.map((g) => (
+                <div key={g.label} className="icon-grid inline">
+                  {g.icons.map((ic) => (
+                    <button
+                      type="button"
+                      key={ic}
+                      className={`icon-choice ${(iconFor ? allKinds.find((k) => k.id === iconFor)?.icon : newIcon) === ic ? 'active' : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (iconFor) {
+                          const k = allKinds.find((x) => x.id === iconFor);
+                          if (k?.doc) updateFavoriteKind(ctx, k.doc, { icon: ic });
+                          setIconFor(null);
+                        } else setNewIcon(ic);
+                      }}
+                    >
+                      {ic}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div className="field-row">
           <Field label="Area">
