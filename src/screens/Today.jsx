@@ -8,6 +8,9 @@ import { money } from './Owed';
 import { activitiesFor, activityLine, todayIndex, workLine } from './Schedule';
 import { confetti } from '../lib/confetti';
 import { nextFreeMuseumDays } from '../lib/museums';
+import { glassesText, plantStatus } from '../lib/plants';
+import { waterPlant } from '../actions';
+import { Droplets, Sprout } from 'lucide-react';
 
 function athensToday(today) {
   let d = null;
@@ -51,10 +54,11 @@ function emojiFor(h) {
 }
 
 export default function Today() {
-  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules } = useApp();
+  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants } = useApp();
   const toast = useToast();
   const now = new Date();
   const today = todayStr();
+  const thirsty = plants.map((p) => ({ p, st: plantStatus(p, today) })).filter((x) => x.st.state === 'late' || x.st.state === 'check');
   const hour = now.getHours();
   const longDate = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
 
@@ -193,6 +197,32 @@ export default function Today() {
           </ul>
         )}
       </section>
+
+      {thirsty.length > 0 && (
+        <section className="card tcard plants-today">
+          <div className="tcard-head" onClick={() => go('plants')}>
+            <Sprout size={18} />
+            <h3>Plants to check</h3>
+            <ChevronRight size={18} className="tcard-go" />
+          </div>
+          <ul className="mini-list">
+            {thirsty.slice(0, 6).map(({ p, st }) => (
+              <li key={p.id}>
+                <span className="mini-emoji">{p.icon || '🪴'}</span>
+                <span className="grow mini-title">
+                  {p.name}
+                  <span className="pick-meta">
+                    {st.state === 'late' ? __t('Water it — check the soil first') : __t('Check the soil')} · {glassesText(st.s.gMin, st.s.gMax).split(' · ')[0]}
+                  </span>
+                </span>
+                <button className="btn small" onClick={() => waterPlant(ctx, p, today)} aria-label={__tt('Watered {0}', [p.name])}>
+                  <Droplets size={14} /> {__t('Watered')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="tgrid">
         <section className="card tcard compact" onClick={() => go('shopping')}>

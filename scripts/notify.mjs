@@ -1,3 +1,4 @@
+import { glassesText, plantStatus } from '../src/lib/plants.js';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import * as webpushModule from 'web-push';
@@ -35,7 +36,7 @@ async function vapidKeys() {
 const keys = await vapidKeys();
 webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:tiktik@example.com', keys.publicKey, keys.privateKey);
 
-const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true, athens: true, athensWatch: true };
+const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true, athens: true, athensWatch: true, plants: true };
 const FEED_URL = process.env.ATHENS_FEED_URL || 'https://tiktik-recipes.theogolfinnn.workers.dev/athens/feed';
 const ASSIGN_WINDOW_MS = 3 * 24 * 3600 * 1000;
 
@@ -99,6 +100,11 @@ async function processHousehold(hSnap) {
     } catch (err) {
       console.error('athens', m.uid, err);
     }
+  }
+  try {
+    await processPlants(hSnap, members, today, hour);
+  } catch (err) {
+    console.error('plants', err);
   }
   const chores = await hSnap.ref.collection('chores').where('completed', '==', false).get();
 
@@ -225,6 +231,28 @@ async function processAthens(member, today, tomorrow, hour) {
   }
 
   if (Object.keys(updates).length && !DRY_RUN) await member.ref.set(updates, { merge: true });
+}
+
+async function processPlants(hSnap, members, today, hour) {
+  if (hour < 9 || hour >= 21) return;
+  const pending = Object.values(members).filter((m) => m.subs.length && m.data.plantsDigest !== today);
+  if (!pending.length) return;
+  const snap = await hSnap.ref.collection('plants').get();
+  const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).map((p) => ({ p, st: plantStatus(p, today) }));
+  const late = list.filter((x) => x.st.state === 'late');
+  const check = list.filter((x) => x.st.state === 'check');
+  for (const m of pending) {
+    if (late.length || check.length) {
+      const line = (x) => `${x.p.icon || '🪴'} ${x.p.name} · ${glassesText(x.st.s.gMin, x.st.s.gMax).split(' · ')[0]}`;
+      await sendTo(m, 'plants', {
+        title: late.length ? `💧 ${late.length + check.length} φυτά για πότισμα` : `🌱 Έλεγξε το χώμα σε ${check.length} ${check.length === 1 ? 'φυτό' : 'φυτά'}`,
+        body: ['Τεστ δαχτύλου πρώτα:', ...[...late, ...check].slice(0, 6).map(line)].join('\n'),
+        tag: `plants-${today}`,
+        route: 'plants',
+      });
+    }
+    if (!DRY_RUN) await m.ref.set({ plantsDigest: today }, { merge: true });
+  }
 }
 
 const households = await db.collection('households').get();

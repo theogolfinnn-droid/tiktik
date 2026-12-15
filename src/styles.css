@@ -3005,3 +3005,204 @@ a.icon-btn {
 .tcard:active {
   transform: scale(0.99);
 }
+
+/* ---------- plants ---------- */
+.plants-screen {
+  padding-bottom: 90px;
+}
+.season-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 4px;
+}
+.season-icon {
+  font-size: 28px;
+}
+.plant-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plant-card {
+  padding: 12px;
+  border-left: 4px solid var(--border);
+}
+.plant-card.state-late {
+  border-left-color: var(--danger);
+}
+.plant-card.state-check {
+  border-left-color: #f59e0b;
+}
+.plant-card.state-unknown {
+  border-left-color: #60a5fa;
+}
+.plant-card.state-ok {
+  border-left-color: var(--accent);
+}
+.plant-main {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plant-main .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.plant-icon {
+  font-size: 30px;
+  line-height: 1.1;
+}
+.plant-when {
+  font-weight: 650;
+  font-size: 14px;
+}
+.state-late .plant-when {
+  color: var(--danger);
+}
+.state-check .plant-when {
+  color: #b45309;
+}
+[data-theme='dark'] .state-check .plant-when {
+  color: #fbbf24;
+}
+.plant-meta {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.plant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 42px;
+}
+.plants-late .count,
+.plants-check .count,
+.plants-unknown .count,
+.plants-ok .count {
+  margin-left: 4px;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.tips-card {
+  margin-top: 16px;
+  padding: 4px 14px;
+}
+.tips-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.tips-head .rot {
+  transform: rotate(180deg);
+}
+.tips-list {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.plant-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 14px;
+}
+.plant-status.state-late strong {
+  color: var(--danger);
+}
+.water-row {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+.water-row input {
+  width: 150px;
+}
+.season-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.season-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.season-table tr.current td {
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+.season-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.history-list .row {
+  padding: 6px 4px;
+}
+.sheet-actions-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+.plant-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.season-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.season-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.season-inputs label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.season-inputs input {
+  width: 52px;
+  text-align: center;
+}
+.plants-today .btn.small {
+  flex-shrink: 0;
+}
+.season-table td:first-child {
+  white-space: nowrap;
+}

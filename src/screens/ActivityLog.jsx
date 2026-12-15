@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity as ActivityIcon, BookOpen, HandCoins, ClipboardList, Home, ShoppingCart, Sparkles, Star, Store, Tag, User, Zap } from 'lucide-react';
+import { Activity as ActivityIcon, BookOpen, HandCoins, ClipboardList, Home, ShoppingCart, Sparkles, Star, Store, Tag, User, Zap, Sprout } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar, Empty, SelectFilter } from '../components/ui';
 import { formatTime, inRange, periodRange, toJsDate } from '../lib/dates';
@@ -19,8 +19,8 @@ const ACTIONS = [
   { id: 'joined', label: 'Joined' },
 ];
 
-const TYPE_ICON = { item: ShoppingCart, chore: ClipboardList, store: Store, household: Home, idea: Sparkles, favorite: Star, category: Tag, debt: HandCoins, recipe: BookOpen };
-const TYPE_WORD = { item: '', chore: 'chore', store: 'store', household: '', idea: 'idea', favorite: 'favorite', category: 'category', debt: 'owed', recipe: 'recipe' };
+const TYPE_ICON = { item: ShoppingCart, chore: ClipboardList, store: Store, household: Home, idea: Sparkles, favorite: Star, category: Tag, debt: HandCoins, recipe: BookOpen, plant: Sprout };
+const TYPE_WORD = { item: '', chore: 'chore', store: 'store', household: '', idea: 'idea', favorite: 'favorite', category: 'category', debt: 'owed', recipe: 'recipe', plant: 'plant' };
 const ACTION_WORD = { did: 'did together:' };
 const isEl = () => document.documentElement.lang !== 'en';
 const EL_VERB = {
@@ -34,8 +34,9 @@ const EL_VERB = {
   joined: 'μπήκε στο σπίτι',
   did: 'έκαναν μαζί:',
   settled: 'ξόφλησε',
+  watered: 'πότισε',
 };
-const EL_TYPE = { chore: 'τη δουλειά', store: 'το κατάστημα', idea: 'την ιδέα', favorite: 'το αγαπημένο', category: 'την κατηγορία', debt: 'το χρωστούμενο', recipe: 'τη συνταγή' };
+const EL_TYPE = { chore: 'τη δουλειά', store: 'το κατάστημα', idea: 'την ιδέα', favorite: 'το αγαπημένο', category: 'την κατηγορία', debt: 'το χρωστούμενο', recipe: 'τη συνταγή', plant: 'το φυτό' };
 
 export default function ActivityLog() {
   const { activity, members, memberMap, uid } = useApp();

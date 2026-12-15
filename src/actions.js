@@ -54,6 +54,7 @@ export const DEFAULT_NOTIFICATIONS = {
   recurring: true,
   athens: true,
   athensWatch: true,
+  plants: true,
 };
 
 function cleanItem(v) {
@@ -676,4 +677,48 @@ export function updateNote(uid, note, changes) {
 
 export function deleteNote(uid, note) {
   track(deleteDoc(doc(db, 'users', uid, 'notes', note.id)), errorHandler);
+}
+
+export function seedPlants(ctx, plants) {
+  const b = writeBatch(db);
+  plants.forEach((p, i) => {
+    const { id, ...rest } = p;
+    b.set(ref(ctx, 'plants', id), { ...rest, order: i, lastWatered: null, addedAt: now() }, { merge: true });
+  });
+  b.update(doc(db, 'households', ctx.hid), { plantsSeeded: true });
+  commit(b);
+}
+
+export function addPlant(ctx, v, order) {
+  const r = doc(col(ctx, 'plants'));
+  const b = writeBatch(db);
+  b.set(r, { ...v, order, lastWatered: v.lastWatered || null, addedAt: now() });
+  log(b, ctx, 'added', 'plant', v.name);
+  commit(b);
+  return r.id;
+}
+
+export function updatePlant(ctx, plant, patch) {
+  track(updateDoc(ref(ctx, 'plants', plant.id), patch), errorHandler);
+}
+
+export function deletePlant(ctx, plant) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'plants', plant.id));
+  log(b, ctx, 'deleted', 'plant', plant.name);
+  commit(b);
+}
+
+export function waterPlant(ctx, plant, date) {
+  const b = writeBatch(db);
+  const history = [{ date, by: ctx.uid }, ...(plant.history || []).filter((h) => h.date !== date)].sort((a, c) => c.date.localeCompare(a.date)).slice(0, 40);
+  const latest = history[0];
+  b.update(ref(ctx, 'plants', plant.id), { lastWatered: latest.date, lastBy: latest.by, history, snoozeUntil: null });
+  log(b, ctx, 'watered', 'plant', plant.name);
+  commit(b);
+}
+
+export function unwaterPlant(ctx, plant, date) {
+  const history = (plant.history || []).filter((h) => h.date !== date);
+  track(updateDoc(ref(ctx, 'plants', plant.id), { history, lastWatered: history[0]?.date || null, lastBy: history[0]?.by || null }), errorHandler);
 }

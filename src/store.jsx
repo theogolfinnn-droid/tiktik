@@ -28,6 +28,7 @@ export function AppProvider({ children }) {
   const [recipes, setRecipes] = useState([]);
   const [mealPlan, setMealPlan] = useState([]);
   const [favoriteKinds, setFavoriteKinds] = useState([]);
+  const [plants, setPlants] = useState([]);
   const [notes, setNotes] = useState([]);
   const [mySchedule, setMySchedule] = useState(null);
   const [sharedSchedules, setSharedSchedules] = useState([]);
@@ -92,6 +93,7 @@ export function AppProvider({ children }) {
       setRecipes([]);
       setMealPlan([]);
       setFavoriteKinds([]);
+      setPlants([]);
       setNotes([]);
       setLoaded({});
       return;
@@ -137,6 +139,7 @@ export function AppProvider({ children }) {
     unsubs.push(listen('recipes', setRecipes, base('recipes')));
     unsubs.push(listen('mealPlan', setMealPlan, base('mealPlan')));
     unsubs.push(listen('favoriteKinds', setFavoriteKinds, base('favoriteKinds')));
+    unsubs.push(listen('plants', setPlants, base('plants')));
     unsubs.push(listen('notes', setNotes, collection(db, 'users', userDoc.id, 'notes')));
     unsubs.push(listen('todos', setTodos, collection(db, 'users', userDoc.id, 'todos')));
     unsubs.push(
@@ -188,6 +191,7 @@ export function AppProvider({ children }) {
       recipes,
       mealPlan,
       favoriteKinds,
+      plants,
       notes,
       schedules,
       loaded,
@@ -207,7 +211,7 @@ export function AppProvider({ children }) {
         status: pendingCount > 0 ? (online ? 'syncing' : 'pending') : online ? 'synced' : 'offline',
       },
     };
-  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, notes, mySchedule, sharedSchedules, loaded, docPending, fromCache, online, sync]);
+  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, plants, notes, mySchedule, sharedSchedules, loaded, docPending, fromCache, online, sync]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

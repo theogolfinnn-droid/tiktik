@@ -9,6 +9,7 @@ const ADD_OPTIONS = [
   { id: 'item', icon: '🛒', label: 'Something to buy', route: 'shopping', intent: () => ({ click: '.fab' }) },
   { id: 'chore', icon: '🧹', label: 'Chore', route: 'chores', intent: () => ({ click: '.fab' }) },
   { id: 'recipe', icon: '🍲', label: 'Recipe', route: 'meals', intent: () => ({ tab: __t('Recipes'), focus: '.quick-add input' }) },
+  { id: 'plant', icon: '🪴', label: 'Plant', route: 'plants', intent: () => ({ click: '.fab' }) },
   { id: 'idea', icon: '💡', label: 'Idea for us', route: 'together', intent: () => ({ tab: __t('Things to do'), click: '.fab' }) },
   { id: 'place', icon: '⭐', label: 'Favorite place', route: 'together', intent: () => ({ tab: __t('★ Favorites'), click: '.fab' }) },
   { id: 'owed', icon: '💶', label: 'Money owed', route: 'owed', intent: () => ({ focus: '.quick-add input' }) },
@@ -47,7 +48,7 @@ const readAthens = () => {
 const ATHENS_GROUPS = ['music', 'concerts', 'theatre', 'standup', 'cinema', 'city'];
 
 export function SearchSheet({ onClose }) {
-  const { items, chores, recipes, ideas, favorites, todos, notes } = useApp();
+  const { items, chores, recipes, ideas, favorites, todos, notes, plants } = useApp();
   const [q, setQ] = useState('');
   const athens = useMemo(readAthens, []);
   const groups = useMemo(() => {
@@ -56,6 +57,7 @@ export function SearchSheet({ onClose }) {
     const out = [
       { label: 'Shopping', icon: '🛒', list: items.filter((i) => has(i.product)).map((i) => ({ id: i.id, title: i.product, sub: i.purchased ? __t('Purchased') : null, route: i.purchased ? 'purchased' : 'shopping', intent: { search: i.product } })) },
       { label: 'Chores', icon: '🧹', list: chores.filter((c) => !c.completed && has(c.task)).map((c) => ({ id: c.id, title: c.task, route: 'chores' })) },
+      { label: 'Plants', icon: '🪴', list: plants.filter((p) => has(p.name, p.notes)).map((p) => ({ id: p.id, title: `${p.icon || ''} ${p.name}`, route: 'plants' })) },
       { label: 'Recipes', icon: '🍲', list: recipes.filter((r) => has(r.name, ...(r.ingredients || []).map((i) => i.product))).map((r) => ({ id: r.id, title: r.name, route: 'meals', intent: { tab: __t('Recipes'), search: r.name } })) },
       { label: 'Ideas', icon: '💡', list: ideas.filter((i) => has(i.title, i.notes)).map((i) => ({ id: i.id, title: i.title, sub: i.done ? __t('Done') : null, route: 'together', intent: { tab: __t('Things to do'), search: i.title } })) },
       { label: 'Favorite places', icon: '⭐', list: favorites.filter((f) => has(f.name, f.area, f.cuisine, f.notes)).map((f) => ({ id: f.id, title: f.name, sub: [f.area, f.cuisine].filter(Boolean).join(' · '), route: 'together', intent: { tab: __t('★ Favorites'), search: f.name } })) },
@@ -67,7 +69,7 @@ export function SearchSheet({ onClose }) {
       out.push({ label: 'Athens', icon: '🎟', list: ev.map((e) => ({ id: `${e.id}-${e.title}`, title: e.title, sub: [e.venue || e.place, e.date || e.from].filter(Boolean).join(' · '), link: e.link })) });
     }
     return out.filter((g) => g.list.length).map((g) => ({ ...g, list: g.list.slice(0, 8) }));
-  }, [q, items, chores, recipes, ideas, favorites, todos, notes, athens]);
+  }, [q, items, chores, recipes, ideas, favorites, todos, notes, plants, athens]);
 
   const open = (r) => {
     if (r.link) return window.open(r.link, '_blank', 'noopener');

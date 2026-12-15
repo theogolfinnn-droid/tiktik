@@ -26,6 +26,7 @@ const Owed = lazy(() => import('./screens/Owed'));
 const Wheel = lazy(() => import('./screens/Wheel'));
 const Athens = lazy(() => import('./screens/Athens'));
 const Schedule = lazy(() => import('./screens/Schedule'));
+const Plants = lazy(() => import('./screens/Plants'));
 
 const GLOBAL_ADD = new Set(['today', 'athens', 'schedule', 'wheel', 'meals', 'analytics', 'activity']);
 
@@ -40,7 +41,7 @@ function ScreenSkeleton() {
   );
 }
 
-const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed, wheel: Wheel, today: Today, athens: Athens, schedule: Schedule };
+const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed, wheel: Wheel, today: Today, athens: Athens, schedule: Schedule, plants: Plants };
 
 function Splash() {
   return (
