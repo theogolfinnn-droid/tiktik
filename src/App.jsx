@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { signOut } from 'firebase/auth';
 import { auth, isConfigured } from './firebase';
 import { useApp } from './store';
@@ -8,22 +8,37 @@ import { setErrorHandler } from './actions';
 import { useTheme } from './theme';
 import { toJsDate } from './lib/dates';
 import { AuthScreen, Onboarding } from './screens/Auth';
-import Shopping from './screens/Shopping';
-import Purchased from './screens/Purchased';
-import Stores from './screens/Stores';
-import Chores from './screens/Chores';
-import Completed from './screens/Completed';
-import ActivityLog from './screens/ActivityLog';
-import Analytics from './screens/Analytics';
-import Settings from './screens/Settings';
-import Together from './screens/Together';
-import MyList from './screens/MyList';
-import Meals from './screens/Meals';
-import Owed from './screens/Owed';
-import Wheel from './screens/Wheel';
 import Today from './screens/Today';
-import Athens from './screens/Athens';
-import Schedule from './screens/Schedule';
+import { AddSheet, SearchSheet } from './components/Finder';
+
+const Shopping = lazy(() => import('./screens/Shopping'));
+const Purchased = lazy(() => import('./screens/Purchased'));
+const Stores = lazy(() => import('./screens/Stores'));
+const Chores = lazy(() => import('./screens/Chores'));
+const Completed = lazy(() => import('./screens/Completed'));
+const ActivityLog = lazy(() => import('./screens/ActivityLog'));
+const Analytics = lazy(() => import('./screens/Analytics'));
+const Settings = lazy(() => import('./screens/Settings'));
+const Together = lazy(() => import('./screens/Together'));
+const MyList = lazy(() => import('./screens/MyList'));
+const Meals = lazy(() => import('./screens/Meals'));
+const Owed = lazy(() => import('./screens/Owed'));
+const Wheel = lazy(() => import('./screens/Wheel'));
+const Athens = lazy(() => import('./screens/Athens'));
+const Schedule = lazy(() => import('./screens/Schedule'));
+
+const GLOBAL_ADD = new Set(['today', 'athens', 'schedule', 'wheel', 'meals', 'analytics', 'activity']);
+
+function ScreenSkeleton() {
+  return (
+    <div className="screen skeleton-screen" aria-busy="true">
+      <div className="skel skel-bar" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="skel skel-row" style={{ animationDelay: `${i * 80}ms` }} />
+      ))}
+    </div>
+  );
+}
 
 const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chores: Chores, completed: Completed, activity: ActivityLog, analytics: Analytics, settings: Settings, together: Together, mylist: MyList, meals: Meals, owed: Owed, wheel: Wheel, today: Today, athens: Athens, schedule: Schedule };
 
@@ -71,10 +86,26 @@ function useAssignmentToasts() {
 function Main() {
   const [route, go] = useRoute();
   useAssignmentToasts();
+  const [panel, setPanel] = useState(null);
   const Screen = SCREENS[route];
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+    idle(() => {
+      import('./screens/Shopping');
+      import('./screens/Chores');
+      import('./screens/Meals');
+      import('./screens/Together');
+      import('./screens/Athens');
+      import('./screens/MyList');
+    });
+  }, []);
   return (
-    <Shell route={route} go={go}>
-      <Screen key={route} />
+    <Shell route={route} go={go} onSearch={() => setPanel('search')} onAdd={GLOBAL_ADD.has(route) ? () => setPanel('add') : null}>
+      <Suspense fallback={<ScreenSkeleton />}>
+        <Screen key={route} />
+      </Suspense>
+      {panel === 'search' && <SearchSheet onClose={() => setPanel(null)} />}
+      {panel === 'add' && <AddSheet onClose={() => setPanel(null)} />}
     </Shell>
   );
 }

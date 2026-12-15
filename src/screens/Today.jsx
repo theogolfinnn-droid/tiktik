@@ -7,6 +7,30 @@ import { addDays, daysBetween, dueLabel, LOCALE, parseDateStr, todayStr, toDateS
 import { money } from './Owed';
 import { activitiesFor, activityLine, todayIndex, workLine } from './Schedule';
 import { confetti } from '../lib/confetti';
+import { nextFreeMuseumDays } from '../lib/museums';
+
+function athensToday(today) {
+  let d = null;
+  try {
+    d = JSON.parse(localStorage.getItem('tiktik-athens-4') || 'null');
+  } catch {}
+  if (!d) return [];
+  const now = Date.now();
+  const live = (e) => e.start && e.end && Date.parse(e.start) <= now && Date.parse(e.end) > now && Date.parse(e.end) - Date.parse(e.start) <= 48 * 3600e3;
+  const city = (d.city || [])
+    .filter((e) => e.from === today || (e.time && e.from <= today && e.to >= today && e.to === e.from))
+    .sort((a, b) => Number(!!b.free) - Number(!!a.free) || (a.time || '99').localeCompare(b.time || '99'))
+    .map((e) => ({ id: `c${e.id}`, icon: e.free ? '🆓' : '📍', title: e.title, meta: [e.time, e.place].filter(Boolean).join(' · '), link: e.link }));
+  const music = (d.music || [])
+    .filter((e) => e.date === today || live(e))
+    .map((e) => ({ id: `m${e.id}`, icon: live(e) ? '🔴' : '🎧', title: e.title, meta: [live(e) ? __t('On now') : e.time, e.venue].filter(Boolean).join(' · '), link: e.link }));
+  const out = [];
+  while (out.length < 4 && (city.length || music.length)) {
+    if (city.length) out.push(city.shift());
+    if (music.length && out.length < 4) out.push(music.shift());
+  }
+  return out;
+}
 
 const go = (r) => {
   window.location.hash = `/${r}`;
@@ -196,6 +220,40 @@ export default function Today() {
           <span className="muted small">{!partner ? '—' : net === 0 ? 'All square' : net > 0 ? `${partner.name} owes you` : `You owe ${partner.name}`}</span>
         </section>
       </div>
+
+      {(() => {
+        const picks = athensToday(today);
+        const museum = nextFreeMuseumDays(today, 1)[0];
+        const museumSoon = museum && daysBetween(today, museum) <= 7;
+        if (!picks.length && !museumSoon) return null;
+        return (
+          <section className="card tcard athens-card">
+            <div className="tcard-head" onClick={() => go('athens')}>
+              <span className="mini-emoji">🎟</span>
+              <h3>Today in Athens</h3>
+              <ChevronRight size={18} className="tcard-go" />
+            </div>
+            {picks.length > 0 && (
+              <ul className="mini-list athens-picks">
+                {picks.map((p) => (
+                  <li key={p.id} onClick={() => p.link && window.open(p.link, '_blank', 'noopener')}>
+                    <span className="mini-emoji">{p.icon}</span>
+                    <span className="grow mini-title">
+                      {p.title}
+                      {p.meta && <span className="pick-meta">{p.meta}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {museumSoon && (
+              <p className="museum-line">
+                🏛 {museum === today ? __t('Free entry to public museums today!') : __tt('Free entry to public museums in {0} days', [daysBetween(today, museum)])}
+              </p>
+            )}
+          </section>
+        );
+      })()}
 
       {nextPlans.length > 0 && (
         <section className="card tcard" onClick={() => go('together')}>

@@ -28,6 +28,7 @@ export default defineConfig({
           { name: 'Household Chores', short_name: 'Chores', url: './#/chores', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
           { name: 'Meals', short_name: 'Meals', url: './#/meals', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
           { name: 'My List', short_name: 'My List', url: './#/mylist', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Athens', short_name: 'Athens', url: './#/athens', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
         ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -38,4 +39,15 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';
+          if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react';
+        },
+      },
+    },
+  },
 });
