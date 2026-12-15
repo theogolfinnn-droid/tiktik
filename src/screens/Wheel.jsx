@@ -15,6 +15,7 @@ const MODES = [
   { id: 'who', label: 'Who does it?', icon: '🙋' },
   { id: 'eat', label: 'Where to eat?', icon: '🍽️' },
   { id: 'do', label: 'What to do?', icon: '✨' },
+  { id: 'watch', label: 'What to watch?', icon: '📺' },
   { id: 'custom', label: 'Custom', icon: '🎲' },
 ];
 
@@ -28,7 +29,7 @@ const shuffle = (arr) => {
 };
 
 export default function Wheel() {
-  const { members, favorites, favoriteKinds, ideas, togetherCats, ctx, uid } = useApp();
+  const { members, favorites, favoriteKinds, ideas, togetherCats, watch, ctx, uid } = useApp();
   const toast = useToast();
   const [mode, setMode] = useState('who');
   const [task, setTask] = useState('');
@@ -57,6 +58,7 @@ export default function Wheel() {
       const cat = Object.fromEntries(togetherCats.map((c) => [c.id, c]));
       list = ideas.filter((i) => !i.done).map((i) => ({ id: i.id, label: i.title, sub: cat[i.categoryId] ? `${cat[i.categoryId].icon} ${cat[i.categoryId].name}` : null }));
     }
+    if (mode === 'watch') list = watch.filter((w) => (w.status || 'want') !== 'done').map((w) => ({ id: w.id, label: w.title, sub: w.type === 'movie' ? '🎬' : '📺' }));
     if (mode === 'custom')
       list = custom
         .split('\n')
@@ -65,7 +67,7 @@ export default function Wheel() {
         .map((s, i) => ({ id: `c${i}`, label: s }));
     if (mode === 'who' && list.length === 1) list = [...list, { id: 'nobody', label: 'Nobody 😅' }];
     return list.length > MAX ? shuffle(list).slice(0, MAX) : list;
-  }, [mode, members, favorites, favoriteKinds, ideas, togetherCats, custom, uid, seed]);
+  }, [mode, members, favorites, favoriteKinds, ideas, togetherCats, watch, custom, uid, seed]);
 
   const n = options.length;
   const seg = 360 / Math.max(n, 1);

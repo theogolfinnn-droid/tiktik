@@ -22,6 +22,10 @@ import {
   Ticket,
   CalendarClock,
   Sprout,
+  Receipt,
+  CalendarDays,
+  Plane,
+  Tv,
   ChevronLeft,
   Home,
   Plus,
@@ -29,7 +33,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useApp } from '../store';
-import { plantStatus } from '../lib/plants';
+import { plantStatus, addDaysStr as addDaysLocal } from '../lib/plants';
 import { Avatar } from './ui';
 import { todayStr } from '../lib/dates';
 import { isOverdue } from '../lib/analytics';
@@ -40,6 +44,10 @@ export const ROUTES = {
   chores: { title: 'Chores', icon: ClipboardList },
   meals: { title: 'Meals', icon: UtensilsCrossed },
   plants: { title: 'Plants', icon: Sprout },
+  bills: { title: 'Bills', icon: Receipt },
+  calendar: { title: 'Calendar', icon: CalendarDays },
+  trips: { title: 'Trips', icon: Plane },
+  watch: { title: 'Watchlist', icon: Tv },
   together: { title: 'Ideas & places', icon: Heart },
   wheel: { title: 'Wheel', icon: Dices },
   owed: { title: 'Owed', icon: HandCoins },
@@ -55,9 +63,9 @@ export const ROUTES = {
 };
 
 export const SECTIONS = {
-  today: { label: 'Today', title: 'Today', Icon: Sun, routes: ['today'] },
-  home: { label: 'Home', title: 'Home', Icon: Home, routes: ['shopping', 'chores', 'meals', 'plants'], extra: ['purchased', 'completed', 'stores'] },
-  together: { label: 'Together', title: 'Together', Icon: Heart, routes: ['together', 'wheel', 'owed'] },
+  today: { label: 'Today', title: 'Today', Icon: Sun, routes: ['today', 'calendar'] },
+  home: { label: 'Home', title: 'Home', Icon: Home, routes: ['shopping', 'chores', 'meals', 'plants', 'bills'], extra: ['purchased', 'completed', 'stores'] },
+  together: { label: 'Together', title: 'Together', Icon: Heart, routes: ['together', 'trips', 'watch', 'wheel', 'owed'] },
   athens: { label: 'Athens', title: 'Athens', Icon: Ticket, routes: ['athens'] },
   me: { label: 'Me', title: 'Me', Icon: UserRound, routes: ['mylist', 'schedule'] },
   insights: { label: 'Statistics', title: 'Statistics & history', Icon: BarChart3, routes: ['analytics', 'activity'], hidden: true },
@@ -175,21 +183,22 @@ export function SyncBadge({ onClick, compact }) {
 }
 
 export function Shell({ route, go, children, onSearch, onAdd }) {
-  const { me, partner, household, items, chores, todos, plants } = useApp();
+  const { me, partner, household, items, chores, todos, plants, bills } = useApp();
   const [drawer, setDrawer] = useState(false);
   const today = todayStr();
   const pendingItems = items.filter((i) => !i.purchased).length;
   const dueChores = chores.filter((c) => !c.completed && c.dueDate && c.dueDate <= today).length;
   const overdue = chores.filter((c) => isOverdue(c, today)).length;
   const myTodos = todos.filter((t) => !t.done).length;
+  const billsDue = bills.filter((b) => !b.paid && b.due && b.due <= addDaysLocal(today, 3)).length;
   const thirsty = plants.filter((p) => ['late', 'check'].includes(plantStatus(p, today).state)).length;
   const section = sectionOf(route);
   const S = SECTIONS[section];
-  const badges = { shopping: pendingItems, chores: dueChores, mylist: myTodos, plants: thirsty };
+  const badges = { shopping: pendingItems, chores: dueChores, mylist: myTodos, plants: thirsty, bills: billsDue };
   const tabs = ['today', 'home', 'together', 'athens', 'me'].map((id) => ({
     id,
     ...SECTIONS[id],
-    badge: id === 'home' ? pendingItems + dueChores + thirsty : id === 'me' ? myTodos : 0,
+    badge: id === 'home' ? pendingItems + dueChores + thirsty + billsDue : id === 'me' ? myTodos : 0,
     danger: id === 'home' && overdue > 0,
   }));
   const openSection = (id) => {

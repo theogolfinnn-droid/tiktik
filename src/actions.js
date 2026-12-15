@@ -55,6 +55,8 @@ export const DEFAULT_NOTIFICATIONS = {
   athens: true,
   athensWatch: true,
   plants: true,
+  calendar: true,
+  bills: true,
 };
 
 function cleanItem(v) {
@@ -721,4 +723,203 @@ export function waterPlant(ctx, plant, date) {
 export function unwaterPlant(ctx, plant, date) {
   const history = (plant.history || []).filter((h) => h.date !== date);
   track(updateDoc(ref(ctx, 'plants', plant.id), { history, lastWatered: history[0]?.date || null, lastBy: history[0]?.by || null }), errorHandler);
+}
+
+const evRef = (ctx, ev) => (ev.private ? doc(db, 'users', ctx.uid, 'events', ev.id) : ref(ctx, 'events', ev.id));
+
+function cleanEvent(v) {
+  const reminders = [...new Set((v.reminders || []).map(Number).filter((n) => Number.isFinite(n)))].sort((a, b) => a - b);
+  return {
+    title: String(v.title || '').trim(),
+    kind: v.kind || 'event',
+    date: v.date,
+    endDate: v.endDate && v.endDate > v.date ? v.endDate : null,
+    allDay: !!v.allDay,
+    time: v.allDay ? null : v.time || '09:00',
+    endTime: v.allDay ? null : v.endTime || null,
+    repeat: v.repeat || 'none',
+    until: v.repeat && v.repeat !== 'none' && v.until ? v.until : null,
+    reminders,
+    notify: v.private ? 'me' : v.notify || 'both',
+    private: !!v.private,
+    countYears: !!v.countYears,
+    location: String(v.location || '').trim() || null,
+    notes: String(v.notes || '').trim() || null,
+  };
+}
+
+export function addEvent(ctx, v) {
+  const data = { ...cleanEvent(v), createdBy: ctx.uid, createdAt: now(), sent: {} };
+  if (data.private) {
+    track(setDoc(doc(userCol(ctx.uid, 'events')), data), errorHandler);
+    return;
+  }
+  const b = writeBatch(db);
+  b.set(doc(col(ctx, 'events')), data);
+  log(b, ctx, 'added', 'event', data.title);
+  commit(b);
+}
+
+export function updateEvent(ctx, ev, v) {
+  const data = cleanEvent(v);
+  if (!!ev.private !== data.private) {
+    deleteEvent(ctx, ev, true);
+    addEvent(ctx, v);
+    return;
+  }
+  track(updateDoc(evRef(ctx, ev), { ...data, sent: {} }), errorHandler);
+}
+
+export function skipEventDate(ctx, ev, date) {
+  track(updateDoc(evRef(ctx, ev), { skip: arrayUnion(date) }), errorHandler);
+}
+
+export function deleteEvent(ctx, ev, silent) {
+  if (ev.private) return track(deleteDoc(evRef(ctx, ev)), errorHandler);
+  const b = writeBatch(db);
+  b.delete(evRef(ctx, ev));
+  if (!silent) log(b, ctx, 'deleted', 'event', ev.title);
+  commit(b);
+}
+
+export function addTrip(ctx, v, items = []) {
+  const b = writeBatch(db);
+  const r = doc(col(ctx, 'trips'));
+  const data = { name: v.name.trim(), emoji: v.emoji || '✈️', from: v.from || null, to: v.to || null, notes: v.notes || null, createdBy: ctx.uid, createdAt: now() };
+  b.set(r, data);
+  items.forEach((it, i) => b.set(doc(col(ctx, 'tripItems')), { ...it, tripId: r.id, order: i, createdBy: ctx.uid, createdAt: now() }));
+  log(b, ctx, 'added', 'trip', data.name);
+  commit(b);
+  return r.id;
+}
+
+export function updateTrip(ctx, trip, patch) {
+  track(updateDoc(ref(ctx, 'trips', trip.id), patch), errorHandler);
+}
+
+export function deleteTrip(ctx, trip, items) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'trips', trip.id));
+  items.forEach((it) => b.delete(ref(ctx, 'tripItems', it.id)));
+  log(b, ctx, 'deleted', 'trip', trip.name);
+  commit(b);
+}
+
+export function addTripItem(ctx, tripId, kind, v) {
+  const r = doc(col(ctx, 'tripItems'));
+  track(setDoc(r, { ...v, tripId, kind, createdBy: ctx.uid, createdAt: now() }), errorHandler);
+  return r.id;
+}
+
+export function addTripItems(ctx, tripId, kind, list) {
+  const b = writeBatch(db);
+  list.forEach((v) => b.set(doc(col(ctx, 'tripItems')), { ...v, tripId, kind, createdBy: ctx.uid, createdAt: now() }));
+  commit(b);
+}
+
+export function updateTripItem(ctx, item, patch) {
+  track(updateDoc(ref(ctx, 'tripItems', item.id), patch), errorHandler);
+}
+
+export function deleteTripItem(ctx, item) {
+  track(deleteDoc(ref(ctx, 'tripItems', item.id)), errorHandler);
+}
+
+const money = (n) => Math.round(Number(String(n ?? '').replace(',', '.')) * 100) / 100 || 0;
+
+export function addBill(ctx, v) {
+  const b = writeBatch(db);
+  const data = { ...cleanBill(v), paid: false, createdBy: ctx.uid, createdAt: now() };
+  b.set(doc(col(ctx, 'bills')), data);
+  log(b, ctx, 'added', 'bill', data.name);
+  commit(b);
+}
+
+function cleanBill(v) {
+  return {
+    name: String(v.name || '').trim(),
+    category: v.category || 'other',
+    amount: money(v.amount),
+    due: v.due || null,
+    repeat: v.repeat || 'none',
+    split: v.split || 'half',
+    shares: v.shares || null,
+    notes: String(v.notes || '').trim() || null,
+  };
+}
+
+export function updateBill(ctx, bill, v) {
+  track(updateDoc(ref(ctx, 'bills', bill.id), cleanBill(v)), errorHandler);
+}
+
+export function deleteBill(ctx, bill) {
+  const b = writeBatch(db);
+  b.delete(ref(ctx, 'bills', bill.id));
+  log(b, ctx, 'deleted', 'bill', bill.name);
+  commit(b);
+}
+
+const REPEAT_MONTHS = { monthly: 1, '2m': 2, '3m': 3, '6m': 6, yearly: 12 };
+export function nextBillDue(due, repeat) {
+  const n = REPEAT_MONTHS[repeat];
+  if (!due || !n) return null;
+  const [y, m, d] = due.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last));
+  return t.toISOString().slice(0, 10);
+}
+
+export function billShares(bill, members) {
+  const ids = members.map((m) => m.uid);
+  if (bill.split === 'payer') return null;
+  if (bill.split === 'custom' && bill.shares) return bill.shares;
+  return Object.fromEntries(ids.map((id) => [id, 100 / ids.length]));
+}
+
+export function payBill(ctx, bill, { paidBy, date, amount, members, label }) {
+  const b = writeBatch(db);
+  const amt = money(amount ?? bill.amount);
+  const patch = { paid: true, paidBy, paidDate: date, amount: amt, paidAt: now() };
+  const shares = billShares(bill, members);
+  if (shares) {
+    for (const m of members) {
+      if (m.uid === paidBy) continue;
+      const part = Math.round(((amt * (shares[m.uid] || 0)) / 100) * 100) / 100;
+      if (part > 0) {
+        const dr = doc(col(ctx, 'debts'));
+        b.set(dr, { reason: label, amount: part, from: m.uid, to: paidBy, settled: false, settledAt: null, settledBy: null, addedBy: ctx.uid, addedAt: now(), billId: bill.id });
+        patch.debtIds = [...(patch.debtIds || []), dr.id];
+      }
+    }
+  }
+  b.update(ref(ctx, 'bills', bill.id), patch);
+  const next = nextBillDue(bill.due, bill.repeat);
+  if (next) b.set(doc(col(ctx, 'bills')), { ...cleanBill(bill), due: next, paid: false, createdBy: ctx.uid, createdAt: now(), prevId: bill.id });
+  log(b, ctx, 'paid', 'bill', `${bill.name} (€${amt.toFixed(2)})`);
+  commit(b);
+}
+
+export function unpayBill(ctx, bill, nextBill) {
+  const b = writeBatch(db);
+  b.update(ref(ctx, 'bills', bill.id), { paid: false, paidBy: null, paidDate: null, paidAt: null, debtIds: [] });
+  (bill.debtIds || []).forEach((id) => b.delete(ref(ctx, 'debts', id)));
+  if (nextBill) b.delete(ref(ctx, 'bills', nextBill.id));
+  commit(b);
+}
+
+export function addWatch(ctx, v) {
+  const b = writeBatch(db);
+  const data = { title: v.title.trim(), type: v.type || 'movie', platform: v.platform || null, status: v.status || 'want', season: v.type === 'series' ? 1 : null, episode: v.type === 'series' ? 0 : null, notes: v.notes || null, link: v.link || null, addedBy: ctx.uid, addedAt: now() };
+  b.set(doc(col(ctx, 'watch')), data);
+  log(b, ctx, 'added', 'watch', data.title);
+  commit(b);
+}
+
+export function updateWatch(ctx, w, patch) {
+  track(updateDoc(ref(ctx, 'watch', w.id), patch), errorHandler);
+}
+
+export function deleteWatch(ctx, w) {
+  track(deleteDoc(ref(ctx, 'watch', w.id)), errorHandler);
 }

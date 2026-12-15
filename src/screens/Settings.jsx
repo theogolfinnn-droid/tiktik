@@ -152,6 +152,8 @@ export default function Settings() {
         <Toggle label="Overdue chores" checked={prefs.overdue} onChange={setPref('overdue')} disabled={!prefs.enabled} />
         <Toggle label="Recurring chores coming back" checked={prefs.recurring} onChange={setPref('recurring')} disabled={!prefs.enabled} />
         <Toggle label="What's new in Athens" hint="One summary each morning around 10:00" checked={prefs.athens} onChange={setPref('athens')} disabled={!prefs.enabled} />
+        <Toggle label="Calendar reminders" hint="The notifications you set on each event" checked={prefs.calendar} onChange={setPref('calendar')} disabled={!prefs.enabled} />
+        <Toggle label="Bills" hint="3 days before, on the day, and if overdue" checked={prefs.bills} onChange={setPref('bills')} disabled={!prefs.enabled} />
         <Toggle label="Plant watering" hint="In the morning, when a plant needs checking" checked={prefs.plants} onChange={setPref('plants')} disabled={!prefs.enabled} />
         <Toggle label="Things I follow in Athens" hint="Right away, when something on your list is announced" checked={prefs.athensWatch} onChange={setPref('athensWatch')} disabled={!prefs.enabled} />
       </section>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity as ActivityIcon, BookOpen, HandCoins, ClipboardList, Home, ShoppingCart, Sparkles, Star, Store, Tag, User, Zap, Sprout } from 'lucide-react';
+import { Activity as ActivityIcon, BookOpen, HandCoins, ClipboardList, Home, ShoppingCart, Sparkles, Star, Store, Tag, User, Zap, Sprout, CalendarDays, Plane, Receipt, Tv } from 'lucide-react';
 import { useApp } from '../store';
 import { Avatar, Empty, SelectFilter } from '../components/ui';
 import { formatTime, inRange, periodRange, toJsDate } from '../lib/dates';
@@ -19,8 +19,8 @@ const ACTIONS = [
   { id: 'joined', label: 'Joined' },
 ];
 
-const TYPE_ICON = { item: ShoppingCart, chore: ClipboardList, store: Store, household: Home, idea: Sparkles, favorite: Star, category: Tag, debt: HandCoins, recipe: BookOpen, plant: Sprout };
-const TYPE_WORD = { item: '', chore: 'chore', store: 'store', household: '', idea: 'idea', favorite: 'favorite', category: 'category', debt: 'owed', recipe: 'recipe', plant: 'plant' };
+const TYPE_ICON = { item: ShoppingCart, chore: ClipboardList, store: Store, household: Home, idea: Sparkles, favorite: Star, category: Tag, debt: HandCoins, recipe: BookOpen, plant: Sprout, event: CalendarDays, trip: Plane, bill: Receipt, watch: Tv };
+const TYPE_WORD = { item: '', chore: 'chore', store: 'store', household: '', idea: 'idea', favorite: 'favorite', category: 'category', debt: 'owed', recipe: 'recipe', plant: 'plant', event: 'event', trip: 'trip', bill: 'bill', watch: 'watchlist item' };
 const ACTION_WORD = { did: 'did together:' };
 const isEl = () => document.documentElement.lang !== 'en';
 const EL_VERB = {
@@ -35,8 +35,9 @@ const EL_VERB = {
   did: 'έκαναν μαζί:',
   settled: 'ξόφλησε',
   watered: 'πότισε',
+  paid: 'πλήρωσε',
 };
-const EL_TYPE = { chore: 'τη δουλειά', store: 'το κατάστημα', idea: 'την ιδέα', favorite: 'το αγαπημένο', category: 'την κατηγορία', debt: 'το χρωστούμενο', recipe: 'τη συνταγή', plant: 'το φυτό' };
+const EL_TYPE = { chore: 'τη δουλειά', store: 'το κατάστημα', idea: 'την ιδέα', favorite: 'το αγαπημένο', category: 'την κατηγορία', debt: 'το χρωστούμενο', recipe: 'τη συνταγή', plant: 'το φυτό', event: 'το γεγονός', trip: 'το ταξίδι', bill: 'τον λογαριασμό', watch: 'στη λίστα προβολής' };
 
 export default function ActivityLog() {
   const { activity, members, memberMap, uid } = useApp();

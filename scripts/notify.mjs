@@ -1,4 +1,5 @@
 import { glassesText, plantStatus } from '../src/lib/plants.js';
+import { addDays as calAddDays, daysBetween as calDays, dueReminders, kindOf, yearsSince } from '../src/lib/calendar.js';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import * as webpushModule from 'web-push';
@@ -36,7 +37,7 @@ async function vapidKeys() {
 const keys = await vapidKeys();
 webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:tiktik@example.com', keys.publicKey, keys.privateKey);
 
-const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true, athens: true, athensWatch: true, plants: true };
+const DEFAULT_PREFS = { enabled: true, newAssignments: true, dueSoon: true, overdue: true, recurring: true, athens: true, athensWatch: true, plants: true, calendar: true, bills: true };
 const FEED_URL = process.env.ATHENS_FEED_URL || 'https://tiktik-recipes.theogolfinnn.workers.dev/athens/feed';
 const ASSIGN_WINDOW_MS = 3 * 24 * 3600 * 1000;
 
@@ -100,6 +101,16 @@ async function processHousehold(hSnap) {
     } catch (err) {
       console.error('athens', m.uid, err);
     }
+  }
+  try {
+    await processEvents(hSnap, h, members, tz, today);
+  } catch (err) {
+    console.error('events', err);
+  }
+  try {
+    await processBills(hSnap, members, today, hour);
+  } catch (err) {
+    console.error('bills', err);
   }
   try {
     await processPlants(hSnap, members, today, hour);
@@ -231,6 +242,79 @@ async function processAthens(member, today, tomorrow, hour) {
   }
 
   if (Object.keys(updates).length && !DRY_RUN) await member.ref.set(updates, { merge: true });
+}
+
+const WD = ['Κυρ', 'Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ'];
+const shortDay = (d) => {
+  const [y, m, dd] = d.split('-').map(Number);
+  return `${WD[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]} ${dd}/${m}`;
+};
+
+function eventBody(ev, r, today) {
+  const n = calDays(today, r.occ);
+  const day = n === 0 ? 'Σήμερα' : n === 1 ? 'Αύριο' : shortDay(r.occ);
+  const parts = [];
+  if (ev.allDay) parts.push(day);
+  else {
+    const mins = Math.round((r.startMs - Date.now()) / 60000);
+    const lead = mins <= 1 ? 'Τώρα' : mins < 60 ? `Σε ${mins}′` : mins < 24 * 60 ? `Σε ${Math.round(mins / 60)} ${Math.round(mins / 60) === 1 ? 'ώρα' : 'ώρες'}` : null;
+    parts.push([lead, `${day} ${ev.time}${ev.endTime ? `–${ev.endTime}` : ''}`].filter(Boolean).join(' · '));
+  }
+  if (ev.location) parts.push(`📍 ${ev.location}`);
+  return parts.join(' · ');
+}
+
+async function remindEvents(snap, targetsFor, tz, today) {
+  const nowMs = Date.now();
+  for (const d of snap.docs) {
+    const ev = { id: d.id, ...d.data() };
+    const due = dueReminders(ev, nowMs, tz).filter((r) => !ev.sent?.[r.key]);
+    if (!due.length) continue;
+    const targets = targetsFor(ev);
+    const byOcc = {};
+    due.forEach((r) => (byOcc[r.occ] = byOcc[r.occ] && byOcc[r.occ].min < r.min ? byOcc[r.occ] : r));
+    for (const r of Object.values(byOcc)) {
+      const yrs = yearsSince(ev, r.occ);
+      for (const m of targets) {
+        await sendTo(m, 'calendar', {
+          title: `${kindOf(ev.kind).icon} ${ev.title}${yrs ? ` · ${yrs} ${yrs === 1 ? 'χρόνος' : 'χρόνια'}` : ''}`,
+          body: eventBody(ev, r, today),
+          tag: `ev-${ev.id}-${r.occ}`.slice(0, 60),
+          route: 'calendar',
+        });
+      }
+    }
+    const cutoff = calAddDays(today, -40);
+    const sent = Object.fromEntries(Object.entries(ev.sent || {}).filter(([k]) => k.split('|')[0] >= cutoff));
+    due.forEach((r) => (sent[r.key] = true));
+    if (!DRY_RUN) await d.ref.update({ sent });
+  }
+}
+
+async function processEvents(hSnap, h, members, tz, today) {
+  const shared = await hSnap.ref.collection('events').get();
+  await remindEvents(shared, (ev) => (ev.notify === 'me' ? [members[ev.createdBy]] : Object.values(members)).filter(Boolean), tz, today);
+  for (const m of Object.values(members)) {
+    const mine = await m.ref.collection('events').get();
+    await remindEvents(mine, () => [m], tz, today);
+  }
+}
+
+async function processBills(hSnap, members, today, hour) {
+  if (hour < 10 || hour >= 21) return;
+  const snap = await hSnap.ref.collection('bills').where('paid', '==', false).get();
+  for (const d of snap.docs) {
+    const b = d.data();
+    if (!b.due) continue;
+    const n = calDays(today, b.due);
+    const stage = n < 0 ? 'overdue' : n === 0 ? 'today' : n <= 3 ? 'soon' : null;
+    if (!stage || b.notified?.[stage]) continue;
+    const amount = b.amount ? ` · €${Number(b.amount).toFixed(2)}` : '';
+    const title = stage === 'overdue' ? `⚠️ Ληξιπρόθεσμος: ${b.name}` : stage === 'today' ? `💶 Λήγει σήμερα: ${b.name}` : `💶 ${b.name}: λήγει ${n === 1 ? 'αύριο' : `σε ${n} μέρες`}`;
+    for (const m of Object.values(members)) await sendTo(m, 'bills', { title, body: `${shortDay(b.due)}${amount}`, tag: `bill-${d.id}`, route: 'bills' });
+    const notified = { ...(b.notified || {}), [stage]: true, ...(stage !== 'soon' ? { soon: true } : {}), ...(stage === 'overdue' ? { today: true } : {}) };
+    if (!DRY_RUN) await d.ref.update({ notified });
+  }
 }
 
 async function processPlants(hSnap, members, today, hour) {

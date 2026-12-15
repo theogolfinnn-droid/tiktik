@@ -3206,3 +3206,626 @@ a.icon-btn {
 .season-table td:first-child {
   white-space: nowrap;
 }
+
+/* ---------- calendar ---------- */
+.calendar-screen,
+.trips-screen,
+.trip-detail,
+.bills-screen,
+.watch-screen {
+  padding-bottom: 96px;
+}
+.cal-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.cal-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  text-align: center;
+}
+.cal-layers {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.chip.small {
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.cal-wd {
+  padding: 6px 0;
+  background: var(--surface-2);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 64px;
+  padding: 3px 2px 4px;
+  border: none;
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cal-cell.out {
+  background: var(--surface-2);
+  opacity: 0.55;
+}
+.cal-num {
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 24px;
+  text-align: center;
+}
+.cal-cell.today .cal-num {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cal-cell.sel {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cal-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cal-pill {
+  display: block;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  color: color-mix(in srgb, var(--c) 75%, var(--text));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.cal-more {
+  font-size: 10px;
+  color: var(--text-3);
+  padding-left: 3px;
+}
+.cal-day {
+  margin-top: 12px;
+}
+.cal-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.cal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  overflow: hidden;
+}
+.cal-bar {
+  align-self: stretch;
+  width: 4px;
+  margin: -10px 0;
+  background: var(--c);
+}
+.cal-icon {
+  font-size: 20px;
+}
+.cal-row .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cal-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.cal-ic {
+  margin-left: 4px;
+}
+.event-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.event-title {
+  font-size: 18px;
+  font-weight: 650;
+}
+.event-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.event-row > * {
+  flex: 1;
+  min-width: 0;
+}
+.chips.wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.field-label svg {
+  vertical-align: -2px;
+}
+
+/* ---------- trips ---------- */
+.seed-row {
+  display: flex;
+  justify-content: center;
+  margin: -6px 0 16px;
+}
+.trip-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.trip-card.state-past {
+  opacity: 0.7;
+}
+.trip-emoji {
+  font-size: 32px;
+}
+.trip-card .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.trip-dates,
+.trip-meta {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.trip-count {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--accent-strong);
+}
+.trip-count.now {
+  color: var(--danger);
+}
+.trip-count.past {
+  color: var(--text-3);
+}
+.trip-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.trip-head h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.trip-notes {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.trip-tabs {
+  overflow-x: auto;
+  margin-bottom: 12px;
+  scrollbar-width: none;
+}
+.trip-tabs .chips {
+  flex-wrap: nowrap;
+}
+.plan-days {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plan-day {
+  padding: 12px;
+}
+.plan-day-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.plan-items {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.plan-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  cursor: pointer;
+}
+.plan-time {
+  width: 42px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.trip-quick {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.trip-quick input {
+  flex: 1;
+  min-width: 0;
+}
+.trip-quick input[type='time'] {
+  flex: 0 0 92px;
+}
+.trip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trip-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  cursor: pointer;
+}
+.trip-row .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.trip-row-icon {
+  font-size: 24px;
+}
+.trip-total {
+  text-align: right;
+  font-weight: 650;
+}
+.pack-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pack-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.pack-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.row.done .grow {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.exp-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.exp-summary > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.exp-summary strong {
+  font-size: 20px;
+}
+.exp-form {
+  display: grid;
+  grid-template-columns: 1fr 80px;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.exp-form .btn {
+  grid-column: 1 / -1;
+}
+
+/* ---------- bills ---------- */
+.bills-summary {
+  display: flex;
+  gap: 16px;
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.bills-summary > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.bills-summary strong {
+  font-size: 22px;
+}
+.bill-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bill-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-left: 4px solid var(--border);
+}
+.bill-row.danger {
+  border-left-color: var(--danger);
+}
+.bill-row.warn {
+  border-left-color: #f59e0b;
+}
+.bill-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bill-main .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bill-icon {
+  font-size: 26px;
+}
+.bill-icon.small {
+  font-size: 20px;
+}
+.bill-due {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.bill-due.danger {
+  color: var(--danger);
+}
+.bill-due.warn {
+  color: #b45309;
+}
+[data-theme='dark'] .bill-due.warn {
+  color: #fbbf24;
+}
+.bill-amount {
+  white-space: nowrap;
+}
+.center-text {
+  text-align: center;
+  padding: 24px 0;
+}
+.month-card {
+  padding: 14px;
+  margin-top: 12px;
+}
+.month-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.month-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.month-cat {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  font-size: 13.5px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.month-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  z-index: 0;
+}
+.month-cat > span:not(.month-bar) {
+  position: relative;
+}
+.month-by {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+}
+.month-by span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pay-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+.split-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.split-slider input {
+  flex: 1;
+}
+
+/* ---------- watch ---------- */
+.watch-add {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.watch-add input {
+  flex: 1;
+  min-width: 0;
+}
+.watch-add select {
+  flex: 0 0 auto;
+  max-width: 100px;
+}
+.watch-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.watch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.watch-card {
+  padding: 12px;
+}
+.watch-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.watch-main .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.watch-type {
+  font-size: 24px;
+}
+.watch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-left: 34px;
+}
+.watch-ratings {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: #f59e0b;
+}
+.watch-ratings span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rate-row {
+  display: inline-flex;
+}
+.star {
+  border: none;
+  background: none;
+  font-size: 22px;
+  color: var(--border);
+  cursor: pointer;
+  padding: 0 2px;
+}
+.star.on {
+  color: #f59e0b;
+}
+.emoji-input {
+  flex: 0 0 56px !important;
+  text-align: center;
+  font-size: 22px;
+}
+
+.watch-add .watch-kind {
+  flex: 0 0 58px;
+  padding-left: 8px;
+  padding-right: 4px;
+}
+.watch-add .watch-plat {
+  max-width: 96px;
+}

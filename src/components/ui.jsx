@@ -96,7 +96,7 @@ export function ConfirmProvider({ children }) {
             {state.message && <p>{state.message}</p>}
             <div className="dialog-actions">
               <button className="btn ghost" onClick={() => close(false)}>
-                Cancel
+                {state.cancelLabel || __t('Cancel')}
               </button>
               <button className={`btn ${state.danger ? 'danger' : 'primary'}`} onClick={() => close(true)} autoFocus>
                 {state.confirmLabel || 'Confirm'}

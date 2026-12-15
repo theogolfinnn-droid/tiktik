@@ -9,6 +9,7 @@ import { activitiesFor, activityLine, todayIndex, workLine } from './Schedule';
 import { confetti } from '../lib/confetti';
 import { nextFreeMuseumDays } from '../lib/museums';
 import { glassesText, plantStatus } from '../lib/plants';
+import { kindOf, timeRange, upcomingEvents, yearsSince, daysBetween as dBetween, addDays as addDaysToday } from '../lib/calendar';
 import { waterPlant } from '../actions';
 import { Droplets, Sprout } from 'lucide-react';
 
@@ -54,7 +55,7 @@ function emojiFor(h) {
 }
 
 export default function Today() {
-  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants } = useApp();
+  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants, allEvents, trips, bills } = useApp();
   const toast = useToast();
   const now = new Date();
   const today = todayStr();
@@ -197,6 +198,55 @@ export default function Today() {
           </ul>
         )}
       </section>
+
+      {(() => {
+        const ups = upcomingEvents(allEvents, today, 7).slice(0, 5);
+        const nextTrip = trips.filter((t) => t.from && (t.to || t.from) >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+        const tripIn = nextTrip ? dBetween(today, nextTrip.from) : null;
+        const dueBills = bills.filter((b) => !b.paid && b.due && dBetween(today, b.due) <= 3).sort((a, b) => a.due.localeCompare(b.due));
+        if (!ups.length && !(nextTrip && tripIn <= 60) && !dueBills.length) return null;
+        const when = (n) => (n === 0 ? __t('Today') : n === 1 ? __t('Tomorrow') : new Intl.DateTimeFormat('el-GR', { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${addDaysToday(today, n)}T12:00:00`)));
+        return (
+          <section className="card tcard upcoming-card">
+            <div className="tcard-head" onClick={() => go('calendar')}>
+              <CalendarDays size={18} />
+              <h3>Coming up</h3>
+              <ChevronRight size={18} className="tcard-go" />
+            </div>
+            <ul className="mini-list">
+              {nextTrip && tripIn <= 60 && (
+                <li onClick={() => go('trips')}>
+                  <span className="mini-emoji">{nextTrip.emoji || '✈️'}</span>
+                  <span className="grow mini-title">
+                    {nextTrip.name}
+                    <span className="pick-meta">{tripIn <= 0 ? __t('Happening now!') : tripIn === 1 ? __t('Tomorrow!') : __tt('in {0} days', [tripIn])}</span>
+                  </span>
+                </li>
+              )}
+              {ups.map(({ e, d, inDays }) => (
+                <li key={`${e.id}${d}`} onClick={() => go('calendar')}>
+                  <span className="mini-emoji">{kindOf(e.kind).icon}</span>
+                  <span className="grow mini-title">
+                    {e.title}
+                    {yearsSince(e, d) ? ` · ${yearsSince(e, d)}` : ''}
+                    <span className="pick-meta">{[when(inDays), timeRange(e)].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </li>
+              ))}
+              {dueBills.map((b) => (
+                <li key={b.id} onClick={() => go('bills')}>
+                  <span className="mini-emoji">💶</span>
+                  <span className="grow mini-title">
+                    {b.name}
+                    {b.amount ? ` · €${b.amount.toFixed(2)}` : ''}
+                    <span className="pick-meta">{b.due < today ? __t('Overdue') : __tt('due {0}', [when(dBetween(today, b.due))])}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
 
       {thirsty.length > 0 && (
         <section className="card tcard plants-today">

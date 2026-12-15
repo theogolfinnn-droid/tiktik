@@ -29,6 +29,12 @@ export function AppProvider({ children }) {
   const [mealPlan, setMealPlan] = useState([]);
   const [favoriteKinds, setFavoriteKinds] = useState([]);
   const [plants, setPlants] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [myEvents, setMyEvents] = useState([]);
+  const [trips, setTrips] = useState([]);
+  const [tripItems, setTripItems] = useState([]);
+  const [bills, setBills] = useState([]);
+  const [watch, setWatch] = useState([]);
   const [notes, setNotes] = useState([]);
   const [mySchedule, setMySchedule] = useState(null);
   const [sharedSchedules, setSharedSchedules] = useState([]);
@@ -94,6 +100,12 @@ export function AppProvider({ children }) {
       setMealPlan([]);
       setFavoriteKinds([]);
       setPlants([]);
+      setEvents([]);
+      setMyEvents([]);
+      setTrips([]);
+      setTripItems([]);
+      setBills([]);
+      setWatch([]);
       setNotes([]);
       setLoaded({});
       return;
@@ -140,6 +152,12 @@ export function AppProvider({ children }) {
     unsubs.push(listen('mealPlan', setMealPlan, base('mealPlan')));
     unsubs.push(listen('favoriteKinds', setFavoriteKinds, base('favoriteKinds')));
     unsubs.push(listen('plants', setPlants, base('plants')));
+    unsubs.push(listen('events', setEvents, base('events')));
+    unsubs.push(listen('myEvents', (l) => setMyEvents(l.map((e) => ({ ...e, private: true }))), collection(db, 'users', userDoc.id, 'events')));
+    unsubs.push(listen('trips', setTrips, base('trips')));
+    unsubs.push(listen('tripItems', setTripItems, base('tripItems')));
+    unsubs.push(listen('bills', setBills, base('bills')));
+    unsubs.push(listen('watch', setWatch, base('watch')));
     unsubs.push(listen('notes', setNotes, collection(db, 'users', userDoc.id, 'notes')));
     unsubs.push(listen('todos', setTodos, collection(db, 'users', userDoc.id, 'todos')));
     unsubs.push(
@@ -156,6 +174,7 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => {
     const uid = authUser?.uid || null;
+    const allEvents = [...events, ...myEvents];
     const memberIds = household?.members || [];
     const info = household?.memberInfo || {};
     const members = memberIds.map((id, i) => ({
@@ -192,6 +211,13 @@ export function AppProvider({ children }) {
       mealPlan,
       favoriteKinds,
       plants,
+      events,
+      myEvents,
+      allEvents,
+      trips,
+      tripItems,
+      bills,
+      watch,
       notes,
       schedules,
       loaded,
@@ -211,7 +237,7 @@ export function AppProvider({ children }) {
         status: pendingCount > 0 ? (online ? 'syncing' : 'pending') : online ? 'synced' : 'offline',
       },
     };
-  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, plants, notes, mySchedule, sharedSchedules, loaded, docPending, fromCache, online, sync]);
+  }, [authUser, userDoc, household, hid, items, stores, chores, activity, togetherCats, ideas, favorites, todos, debts, recipes, mealPlan, favoriteKinds, plants, events, myEvents, trips, tripItems, bills, watch, notes, mySchedule, sharedSchedules, loaded, docPending, fromCache, online, sync]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
