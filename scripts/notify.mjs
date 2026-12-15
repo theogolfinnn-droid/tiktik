@@ -307,7 +307,8 @@ async function processBills(hSnap, members, today, hour) {
     const b = d.data();
     if (!b.due) continue;
     const n = calDays(today, b.due);
-    const stage = n < 0 ? 'overdue' : n === 0 ? 'today' : n <= 3 ? 'soon' : null;
+    const sb = b.showBefore == null || b.showBefore < 0 ? 3 : Math.min(3, b.showBefore);
+    const stage = n < 0 ? 'overdue' : n === 0 ? 'today' : n <= sb ? 'soon' : null;
     if (!stage || b.notified?.[stage]) continue;
     const amount = b.amount ? ` · €${Number(b.amount).toFixed(2)}` : '';
     const title = stage === 'overdue' ? `⚠️ Ληξιπρόθεσμος: ${b.name}` : stage === 'today' ? `💶 Λήγει σήμερα: ${b.name}` : `💶 ${b.name}: λήγει ${n === 1 ? 'αύριο' : `σε ${n} μέρες`}`;

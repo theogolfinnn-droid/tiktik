@@ -5,6 +5,7 @@ import { addBill, billShares, deleteBill, payBill, unpayBill, updateBill } from 
 import { Avatar, Empty, Field, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
 import { todayStr } from '../lib/dates';
 import { daysBetween } from '../lib/calendar';
+import { billVisible, SHOW_OPTIONS, showsOn } from '../lib/bills';
 
 export const BILL_CATS = [
   { id: 'power', icon: '💡', el: 'Ρεύμα' },
@@ -54,7 +55,8 @@ export default function Bills() {
   const [sheet, setSheet] = useState(null);
   const [pay, setPay] = useState(null);
   const [view, setView] = useState('open');
-  const unpaid = bills.filter((b) => !b.paid).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+  const unpaid = bills.filter((b) => billVisible(b, today)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+  const later = bills.filter((b) => !b.paid && !billVisible(b, today)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
   const paid = bills.filter((b) => b.paid).sort((a, b) => (b.paidDate || '').localeCompare(a.paidDate || ''));
   const totalOpen = unpaid.reduce((s, b) => s + (b.amount || 0), 0);
   const thisMonth = today.slice(0, 7);
@@ -101,7 +103,7 @@ export default function Bills() {
 
       {view === 'open' && (
         <>
-          {unpaid.length === 0 && <Empty icon={<span style={{ fontSize: 32 }}>💶</span>} title="No bills to pay" text="Add electricity, water, internet, rent… When one gets paid, the other's share goes straight to Owed." />}
+          {unpaid.length === 0 && later.length === 0 && <Empty icon={<span style={{ fontSize: 32 }}>💶</span>} title="No bills to pay" text="Add electricity, water, internet, rent… When one gets paid, the other's share goes straight to Owed." />}
           <ul className="bill-list">
             {unpaid.map((b) => {
               const d = dueText(b.due, today);
@@ -127,6 +129,24 @@ export default function Bills() {
               );
             })}
           </ul>
+          {unpaid.length === 0 && later.length > 0 && <p className="muted center-text">{__t('Nothing to pay right now ✨')}</p>}
+          {later.length > 0 && (
+            <section className="bills-later">
+              <h3 className="section-title">{__t('Coming later')}</h3>
+              <ul className="list">
+                {later.map((b) => (
+                  <li key={b.id} className="row" onClick={() => setSheet(b)}>
+                    <span className="bill-icon small">{billCat(b.category).icon}</span>
+                    <span className="grow">
+                      <strong>{b.name}</strong>
+                      <span className="muted small"> · {__tt('appears {0}', [dShort(showsOn(b))])}</span>
+                    </span>
+                    <span className="muted">{b.amount ? euro(b.amount) : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
 
@@ -276,7 +296,7 @@ function BillSheet({ bill, onClose }) {
   const [v, setV] = useState(() =>
     bill
       ? { ...bill, amount: bill.amount ? String(bill.amount) : '', myPct: bill.shares?.[uid] ?? 50 }
-      : { name: '', category: 'power', amount: '', due: todayStr(), repeat: 'monthly', split: 'half', notes: '', myPct: 50 }
+      : { name: '', category: 'power', amount: '', due: todayStr(), repeat: 'monthly', split: 'half', notes: '', myPct: 50, showBefore: 0 }
   );
   const set = (k) => (e) => setV({ ...v, [k]: e?.target ? e.target.value : e });
   const partner = members.find((m) => m.uid !== uid);
@@ -330,7 +350,7 @@ function BillSheet({ bill, onClose }) {
           <Field label="Amount €">
             <input value={v.amount} onChange={set('amount')} inputMode="decimal" placeholder={__t('can be filled later')} />
           </Field>
-          <Field label="Due date">
+          <Field label="Pay by">
             <input type="date" value={v.due || ''} onChange={set('due')} />
           </Field>
         </div>
@@ -343,13 +363,22 @@ function BillSheet({ bill, onClose }) {
             ))}
           </select>
         </Field>
+        <Field label="Show it in the list" hint={v.due && Number(v.showBefore ?? -1) >= 0 ? __tt('It will appear on {0}', [dShort(showsOn({ due: v.due, showBefore: Number(v.showBefore) }))]) : null}>
+          <select value={v.showBefore ?? -1} onChange={(e) => setV({ ...v, showBefore: Number(e.target.value) })}>
+            {SHOW_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.el}
+              </option>
+            ))}
+          </select>
+        </Field>
         <div className="field">
           <span className="field-label">{__t('Split')}</span>
           <Segmented
             options={[
               { id: 'half', label: '50/50' },
-              { id: 'custom', label: 'Other ratio', disabled: !partner },
-              { id: 'payer', label: 'No split' },
+              { id: 'custom', label: 'Custom %', disabled: !partner },
+              { id: 'payer', label: 'Not split' },
             ]}
             value={v.split}
             onChange={set('split')}

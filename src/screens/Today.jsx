@@ -9,6 +9,7 @@ import { activitiesFor, activityLine, todayIndex, workLine } from './Schedule';
 import { confetti } from '../lib/confetti';
 import { nextFreeMuseumDays } from '../lib/museums';
 import { glassesText, plantStatus } from '../lib/plants';
+import { billVisible } from '../lib/bills';
 import { kindOf, timeRange, upcomingEvents, yearsSince, daysBetween as dBetween, addDays as addDaysToday } from '../lib/calendar';
 import { waterPlant } from '../actions';
 import { Droplets, Sprout } from 'lucide-react';
@@ -203,7 +204,7 @@ export default function Today() {
         const ups = upcomingEvents(allEvents, today, 7).slice(0, 5);
         const nextTrip = trips.filter((t) => t.from && (t.to || t.from) >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
         const tripIn = nextTrip ? dBetween(today, nextTrip.from) : null;
-        const dueBills = bills.filter((b) => !b.paid && b.due && dBetween(today, b.due) <= 3).sort((a, b) => a.due.localeCompare(b.due));
+        const dueBills = bills.filter((b) => billVisible(b, today) && b.due && dBetween(today, b.due) <= 3).sort((a, b) => a.due.localeCompare(b.due));
         if (!ups.length && !(nextTrip && tripIn <= 60) && !dueBills.length) return null;
         const when = (n) => (n === 0 ? __t('Today') : n === 1 ? __t('Tomorrow') : new Intl.DateTimeFormat('el-GR', { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${addDaysToday(today, n)}T12:00:00`)));
         return (

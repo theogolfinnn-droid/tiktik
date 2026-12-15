@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../store';
 import { plantStatus, addDaysStr as addDaysLocal } from '../lib/plants';
+import { billVisible } from '../lib/bills';
 import { Avatar } from './ui';
 import { todayStr } from '../lib/dates';
 import { isOverdue } from '../lib/analytics';
@@ -190,7 +191,7 @@ export function Shell({ route, go, children, onSearch, onAdd }) {
   const dueChores = chores.filter((c) => !c.completed && c.dueDate && c.dueDate <= today).length;
   const overdue = chores.filter((c) => isOverdue(c, today)).length;
   const myTodos = todos.filter((t) => !t.done).length;
-  const billsDue = bills.filter((b) => !b.paid && b.due && b.due <= addDaysLocal(today, 3)).length;
+  const billsDue = bills.filter((b) => billVisible(b, today) && b.due && b.due <= addDaysLocal(today, 3)).length;
   const thirsty = plants.filter((p) => ['late', 'check'].includes(plantStatus(p, today).state)).length;
   const section = sectionOf(route);
   const S = SECTIONS[section];

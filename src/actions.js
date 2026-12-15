@@ -844,6 +844,7 @@ function cleanBill(v) {
     repeat: v.repeat || 'none',
     split: v.split || 'half',
     shares: v.shares || null,
+    showBefore: v.showBefore == null || v.showBefore === '' ? null : Number(v.showBefore),
     notes: String(v.notes || '').trim() || null,
   };
 }
