@@ -413,10 +413,10 @@ function CityTab({ items, save }) {
     <Row
       key={e.id}
       title={`${ACT_KINDS[kindOf(e)].icon} ${e.title}`}
-      meta={[e.free ? __t('Free') : null, long ? __tt('until {0}', [shortDate(e.to)]) : e.to && e.to !== e.from ? `${shortDate(e.from)} – ${shortDate(e.to)}` : null, e.time, e.place, e.area].filter(Boolean).join(' · ')}
+      meta={[e.free ? __t('Free') : null, long ? __tt('until {0}', [shortDate(e.to)]) : e.to && e.to !== e.from ? `${shortDate(e.from)} – ${shortDate(e.to)}` : null, e.time && e.endTime ? `${e.time}–${e.endTime}` : e.time, e.place, e.area].filter(Boolean).join(' · ')}
       link={e.link}
       onSave={() => save({ title: e.title, notes: [e.place, e.area, e.time].filter(Boolean).join(' · ') || null, link: e.link, date: long ? null : e.from }, 'outings', 'Εκδρομές')}
-      go={{ title: e.title, date: long ? null : e.from, time: e.time, place: [e.place, e.area].filter(Boolean).join(', '), link: e.link }}
+      go={{ title: e.title, date: long ? null : e.from, time: e.time, endTime: e.endTime, place: [e.place, e.area].filter(Boolean).join(', '), link: e.link }}
     />
   );
   return (
@@ -498,8 +498,10 @@ function goPreset(g) {
   const today = todayStr();
   const date = g.date && g.date >= today ? g.date : today;
   const time = /^\d{1,2}:\d{2}/.test(g.time || '') ? g.time.slice(0, 5).padStart(5, '0') : null;
-  const end = time ? `${String((Number(time.slice(0, 2)) + 2) % 24).padStart(2, '0')}${time.slice(2)}` : null;
-  return { title: g.title, date, allDay: !time, time: time || '20:00', endTime: end || '22:00', location: g.place || '', link: g.link || '', kind: 'social', reminders: time ? [1440, 120] : [0], notify: 'both', private: false };
+  const endIso = g.end && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(g.end) ? g.end : null;
+  const endTime = endIso ? endIso.slice(11, 16) : /^\d{1,2}:\d{2}$/.test(g.endTime || '') ? g.endTime.padStart(5, '0') : '';
+  const endDate = endIso && endIso.slice(0, 10) > date ? endIso.slice(0, 10) : '';
+  return { title: g.title, date, endDate, allDay: !time, time: time || '20:00', endTime, location: g.place || '', link: g.link || '', kind: 'social', reminders: time ? [1440, 120] : [0], notify: 'both', private: false };
 }
 
 export default function Athens() {
@@ -597,11 +599,11 @@ export default function Athens() {
                 <Row
                   key={e.id}
                   title={e.title}
-                  meta={[isLive(e) ? `🔴 ${__t('On now')}${e.end ? ` · ${__tt('until {0}', [e.end.slice(11, 16)])}` : ''}` : shortDay(e.date, today) + (e.time ? ` ${e.time}` : ''), e.venue].filter(Boolean).join(' · ')}
+                  meta={[isLive(e) ? `🔴 ${__t('On now')}${e.end ? ` · ${__tt('until {0}', [e.end.slice(11, 16)])}` : ''}` : shortDay(e.date, today) + (e.time ? ` ${e.time}${e.end ? `–${e.end.slice(11, 16)}` : ''}` : ''), e.venue].filter(Boolean).join(' · ')}
                   sub={[e.artists?.length ? e.artists.join(', ') : null, e.going ? __tt('{0} going', [e.going]) : null].filter(Boolean).join(' · ')}
                   link={e.link}
                   onSave={() => save({ title: e.title, notes: [e.venue, e.time].filter(Boolean).join(' · ') || null, link: e.link, date: e.date }, 'concerts', 'Συναυλίες')}
-                  go={{ title: e.title, date: e.date, time: e.time, place: e.venue, link: e.link }}
+                  go={{ title: e.title, date: e.date, time: e.time, end: e.end, place: e.venue, link: e.link }}
                 />
               ))}
             </ul>

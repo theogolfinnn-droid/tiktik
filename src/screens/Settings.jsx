@@ -1,3 +1,4 @@
+import { ROOT } from '../root';
 import { useEffect, useState } from 'react';
 import { Bell, CloudOff, Copy, LogOut, Moon, RefreshCw, Share2, Smartphone, UserRound, Users, Check } from 'lucide-react';
 import { sendPasswordResetEmail, signOut } from 'firebase/auth';
@@ -144,8 +145,8 @@ export default function Settings() {
         <p className="muted small">Each part of TikTik can sit on your phone as its own app with its own icon. Open one and add it to the home screen. Everything stays in sync with the full app.</p>
         <div className="app-list">
           {Object.entries(APPS).map(([k, a]) => (
-            <a key={k} className="app-tile" href={`${import.meta.env.BASE_URL}${k}.html`} target="_blank" rel="noopener">
-              <img src={`${import.meta.env.BASE_URL}icons/${k}-192.png`} alt="" width="44" height="44" />
+            <a key={k} className="app-tile" href={`${ROOT}apps/${k}/`} target="_blank" rel="noopener">
+              <img src={`${ROOT}icons/${k}-192.png`} alt="" width="44" height="44" />
               {a.name}
             </a>
           ))}
@@ -261,7 +262,7 @@ function PushTest({ subscribed }) {
     setState('local');
     try {
       const reg = await navigator.serviceWorker?.ready;
-      if (reg && Notification.permission === 'granted') await reg.showNotification('🔔 TikTik', { body: __t('This device can show notifications.'), tag: 'local-test', icon: `${import.meta.env.BASE_URL}icons/icon-192.png` });
+      if (reg && Notification.permission === 'granted') await reg.showNotification('🔔 TikTik', { body: __t('This device can show notifications.'), tag: 'local-test', icon: `${ROOT}icons/icon-192.png` });
     } catch {}
     await setDoc(doc(db, 'users', authUser.uid), { testPushAt: serverTimestamp() }, { merge: true });
     setState('sent');

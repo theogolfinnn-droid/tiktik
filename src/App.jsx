@@ -1,3 +1,4 @@
+import { ROOT } from './root';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { signOut } from 'firebase/auth';
 import { auth, isConfigured } from './firebase';
@@ -50,7 +51,7 @@ const SCREENS = { shopping: Shopping, purchased: Purchased, stores: Stores, chor
 function Splash() {
   return (
     <div className="splash">
-      <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="TikTik" width="72" height="72" />
+      <img src={`${ROOT}icons/icon-192.png`} alt="TikTik" width="72" height="72" />
     </div>
   );
 }

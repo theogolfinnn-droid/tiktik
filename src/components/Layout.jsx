@@ -1,3 +1,4 @@
+import { ROOT } from '../root';
 import { useEffect, useState } from 'react';
 import {
   Activity,
@@ -293,7 +294,7 @@ export function Shell({ route, go, children, onSearch, onAdd }) {
           <aside className="drawer" aria-label="Menu">
             <div className="drawer-head">
               <div className="brand">
-                <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" width="36" height="36" />
+                <img src={`${ROOT}icons/icon-192.png`} alt="" width="36" height="36" />
                 <div>
                   <strong>TikTik</strong>
                   <span>{household?.name}</span>
@@ -383,7 +384,7 @@ function AppShell({ route, go, onSearch, onAdd, badges, overdue, drawer, setDraw
           <aside className="drawer" aria-label="Menu">
             <div className="drawer-head">
               <div className="brand">
-                <img src={`${import.meta.env.BASE_URL}icons/${APP_MODE}-192.png`} alt="" width="36" height="36" />
+                <img src={`${ROOT}icons/${APP_MODE}-192.png`} alt="" width="36" height="36" />
                 <div>
                   <strong>{A.name}</strong>
                   <span>TikTik</span>
@@ -400,7 +401,7 @@ function AppShell({ route, go, onSearch, onAdd, badges, overdue, drawer, setDraw
             </div>
             <div className="drawer-section">
               <DrawerLink r="settings" route={route} go={go} />
-              <a className="drawer-link" href={`${import.meta.env.BASE_URL}index.html#/today`}>
+              <a className="drawer-link" href={`${ROOT}index.html#/today`}>
                 <Home size={20} /> <span>{__t('Open the full TikTik')}</span>
               </a>
             </div>
@@ -442,7 +443,7 @@ export function InstallBanner() {
   };
   return (
     <div className="install-banner card">
-      <img src={`${import.meta.env.BASE_URL}icons/${APP_MODE}-192.png`} alt="" width="40" height="40" />
+      <img src={`${ROOT}icons/${APP_MODE}-192.png`} alt="" width="40" height="40" />
       <div className="grow">
         <strong>{__tt('Install «{0}» as its own app', [name])}</strong>
         <span className="muted small">

@@ -1,3 +1,4 @@
+import { ROOT } from '../root';
 import { useState } from 'react';
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../firebase';
@@ -19,7 +20,7 @@ const msg = (e) => AUTH_ERRORS[e.code] || e.message;
 function Brand({ sub }) {
   return (
     <div className="auth-brand">
-      <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" width="72" height="72" />
+      <img src={`${ROOT}icons/icon-192.png`} alt="" width="72" height="72" />
       <h1>TikTik</h1>
       <p>{sub}</p>
     </div>

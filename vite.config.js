@@ -11,7 +11,7 @@ export default defineConfig({
       enforce: 'post',
       generateBundle(_, bundle) {
         for (const f of Object.values(bundle)) {
-          if (f.type === 'asset' && f.fileName.endsWith('.html') && String(f.source).includes('name="tiktik-app"')) f.source = String(f.source).replace(/<link rel="manifest" href="\.\/manifest\.webmanifest">/, '');
+          if (f.type === 'asset' && f.fileName.endsWith('.html') && String(f.source).includes('name="tiktik-app"')) f.source = String(f.source).replace(/<link rel="manifest" href="[^"]*manifest\.webmanifest">/, (m) => (m.includes('"manifest.webmanifest"') ? m : ''));
         }
       },
     },
@@ -52,7 +52,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      input: Object.fromEntries(['index', 'shopping', 'home', 'together', 'calendar', 'athens', 'me'].map((n) => [n, `${n}.html`])),
+      input: Object.fromEntries([['index', 'index.html'], ...['shopping', 'home', 'together', 'calendar', 'athens', 'me'].map((n) => [n, `apps/${n}/index.html`])]),
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';

@@ -263,7 +263,7 @@ async function collectMusic(env) {
     const html = await page('https://ra.co/events/gr/athens');
     const r = await listModel(
       env,
-      `Από τη σελίδα του Resident Advisor για την Αθήνα, βγάλε τα events από ${from} και μετά. Απάντησε JSON {"items":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM ή null","venue":"","artists":[],"link":"πλήρες URL ή null"}]}. Σημερινή ημερομηνία ${from}.`,
+      `Από τη σελίδα του Resident Advisor για την Αθήνα, βγάλε τα events από ${from} και μετά. Απάντησε JSON {"items":[{"title":"","date":"YYYY-MM-DD","time":"ώρα έναρξης HH:MM ή null","endTime":"ώρα λήξης HH:MM μόνο αν αναφέρεται, αλλιώς null","venue":"","artists":[],"link":"πλήρες URL ή null"}]}. Σημερινή ημερομηνία ${from}.`,
       htmlToLinkedText(html, 'https://ra.co').slice(0, 60000)
     );
     return (r.items || []).map((e, i) => ({ id: `rag${i}`, going: 0, ...e }));
@@ -467,7 +467,7 @@ async function collectCity(env) {
       const r = await listModel(env, activityRules(today), chunk);
       (r.items || []).forEach((x, i) => {
         if (!x.title || !x.from || (x.to || x.from) < today) return;
-        out.push({ id: `act${ci}-${i}-${x.from}`, title: x.title, from: x.from, to: x.to || x.from, time: x.time || null, place: x.place || null, area: x.area || null, free: x.free === true, kind: x.kind || 'other', link: x.link || null, src: 'act' });
+        out.push({ id: `act${ci}-${i}-${x.from}`, title: x.title, from: x.from, to: x.to || x.from, time: x.time || null, endTime: x.endTime || null, place: x.place || null, area: x.area || null, free: x.free === true, kind: x.kind || 'other', link: x.link || null, src: 'act' });
       });
     } catch {}
   }
