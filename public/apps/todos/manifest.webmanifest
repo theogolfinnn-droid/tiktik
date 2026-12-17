@@ -1,0 +1,30 @@
+{
+ "id": "./",
+ "name": "TikTik Να κάνω",
+ "short_name": "Να κάνω",
+ "description": "TikTik · Να κάνω",
+ "start_url": "./#/mylist",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "theme_color": "#f6f7f9",
+ "background_color": "#f6f7f9",
+ "icons": [
+  {
+   "src": "../../icons/todos-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/todos-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/todos-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

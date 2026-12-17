@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import i18nPlugin from './i18n-babel.cjs';
+import { readdirSync } from 'node:fs';
 
 export default defineConfig({
   base: process.env.BASE_PATH || './',
@@ -52,7 +53,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      input: Object.fromEntries([['index', 'index.html'], ...['main', 'shopping', 'home', 'together', 'calendar', 'athens', 'me'].map((n) => [n, `apps/${n}/index.html`])]),
+      input: Object.fromEntries([['index', 'index.html'], ...readdirSync('apps').map((n) => [n, `apps/${n}/index.html`])]),
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';

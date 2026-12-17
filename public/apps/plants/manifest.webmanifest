@@ -1,0 +1,30 @@
+{
+ "id": "./",
+ "name": "TikTik Φυτά",
+ "short_name": "Φυτά",
+ "description": "TikTik · Φυτά",
+ "start_url": "./#/plants",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "theme_color": "#f6f7f9",
+ "background_color": "#f6f7f9",
+ "icons": [
+  {
+   "src": "../../icons/plants-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/plants-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/plants-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

@@ -75,13 +75,29 @@ export const SECTIONS = {
 };
 
 export const APPS = {
-  shopping: { name: 'Ψώνια', icon: '🛒', routes: ['shopping', 'purchased', 'stores'], section: 'home' },
-  home: { name: 'Σπίτι', icon: '🏠', routes: ['shopping', 'chores', 'meals', 'plants', 'bills'], section: 'home' },
-  together: { name: 'Μαζί', icon: '💞', routes: ['together', 'trips', 'watch', 'wheel', 'owed'], section: 'together' },
-  calendar: { name: 'Ημερολόγιο', icon: '📅', routes: ['calendar', 'today'], section: 'me' },
-  athens: { name: 'Αθήνα', icon: '🎟', routes: ['athens'], section: 'athens' },
-  me: { name: 'Τα δικά μου', icon: '☑️', routes: ['mylist', 'schedule'], section: 'me' },
+  today: { name: 'Σήμερα', routes: ['today', 'calendar'], section: 'today', kind: 'section' },
+  home: { name: 'Σπίτι', routes: ['shopping', 'chores', 'meals', 'plants', 'bills'], section: 'home', kind: 'section' },
+  together: { name: 'Μαζί', routes: ['together', 'trips', 'watch', 'wheel', 'owed'], section: 'together', kind: 'section' },
+  athens: { name: 'Αθήνα', routes: ['athens'], section: 'athens', kind: 'section' },
+  me: { name: 'Τα δικά μου', routes: ['mylist', 'schedule'], section: 'me', kind: 'section' },
+  shopping: { name: 'Ψώνια', routes: ['shopping', 'purchased', 'stores'], section: 'home', kind: 'sub' },
+  chores: { name: 'Δουλειές', routes: ['chores', 'completed'], section: 'home', kind: 'sub' },
+  meals: { name: 'Φαγητό', routes: ['meals'], section: 'home', kind: 'sub' },
+  recipes: { name: 'Συνταγές', routes: ['meals'], section: 'home', kind: 'sub', view: 'recipes' },
+  plants: { name: 'Φυτά', routes: ['plants'], section: 'home', kind: 'sub' },
+  bills: { name: 'Λογαριασμοί', routes: ['bills'], section: 'home', kind: 'sub' },
+  calendar: { name: 'Ημερολόγιο', routes: ['calendar'], section: 'today', kind: 'sub' },
+  ideas: { name: 'Ιδέες & μέρη', routes: ['together'], section: 'together', kind: 'sub' },
+  trips: { name: 'Ταξίδια', routes: ['trips'], section: 'together', kind: 'sub' },
+  watch: { name: 'Τι βλέπουμε', routes: ['watch'], section: 'together', kind: 'sub' },
+  wheel: { name: 'Τροχός', routes: ['wheel'], section: 'together', kind: 'sub' },
+  owed: { name: 'Χρωστούμενα', routes: ['owed'], section: 'together', kind: 'sub' },
+  mylist: { name: 'Η λίστα μου', routes: ['mylist'], section: 'me', kind: 'sub' },
+  todos: { name: 'Να κάνω', routes: ['mylist'], section: 'me', kind: 'sub', view: 'todo' },
+  notes: { name: 'Σημειώσεις', routes: ['mylist'], section: 'me', kind: 'sub', view: 'notes' },
+  schedule: { name: 'Πρόγραμμα', routes: ['schedule'], section: 'me', kind: 'sub' },
 };
+export const appView = () => (APP_MODE ? APPS[APP_MODE].view : null);
 export const APP_MODE = (() => {
   try {
     const m = document.querySelector('meta[name="tiktik-app"]')?.content;

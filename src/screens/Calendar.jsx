@@ -23,9 +23,9 @@ const readJSON = (k, d) => {
 };
 
 export function useCalendarItems() {
-  const { allEvents, trips, tripItems, chores, bills, household } = useApp();
+  const { allEvents, trips, tripItems, chores, bills, household, todos } = useApp();
   const custom = household?.eventKinds || [];
-  const layers = readJSON(LAYER_KEY, { trips: true, chores: true, bills: true });
+  const layers = ({ trips: true, chores: true, bills: true, todos: true, ...readJSON(LAYER_KEY, {}) });
   return (date) => {
     const out = eventsOn(allEvents, date).map((e) => ({ type: 'event', id: `${e.id}`, ev: e, title: e.title, icon: evIcon(e, custom), color: evColor(e, custom), time: timeRange(e), years: yearsSince(e, date) }));
     if (layers.trips)
@@ -37,6 +37,7 @@ export function useCalendarItems() {
         .filter((b) => b.kind === 'booking' && b.date === date && b.type !== 'hotel')
         .forEach((b) => out.push({ type: 'trip', id: `k${b.id}`, title: b.title, icon: b.type === 'train' ? '🚆' : b.type === 'bus' ? '🚌' : b.type === 'car' ? '🚗' : b.type === 'ticket' ? '🎟' : '✈️', color: '#059669', time: b.time || null }));
     if (layers.bills) bills.filter((b) => !b.paid && b.due === date).forEach((b) => out.push({ type: 'bill', id: `b${b.id}`, title: `${b.name} · €${(b.amount || 0).toFixed(2)}`, icon: '💶', color: '#d97706' }));
+    if (layers.todos) (todos || []).filter((t) => !t.done && t.dueDate === date).forEach((t) => out.push({ type: 'todo', id: `d${t.id}`, title: t.title, icon: '☑️', color: '#475569' }));
     if (layers.chores) chores.filter((c) => !c.completed && c.dueDate === date).forEach((c) => out.push({ type: 'chore', id: `c${c.id}`, title: c.task, icon: '🧹', color: '#64748b' }));
     return out;
   };
@@ -47,7 +48,7 @@ export default function Calendar() {
   const [cursor, setCursor] = useState(() => today.slice(0, 7));
   const [selected, setSelected] = useState(today);
   const [view, setView] = useState(() => readJSON(VIEW_KEY, 'month'));
-  const [layers, setLayers] = useState(() => readJSON(LAYER_KEY, { trips: true, chores: true, bills: true }));
+  const [layers, setLayers] = useState(() => ({ trips: true, chores: true, bills: true, todos: true, ...readJSON(LAYER_KEY, {}) }));
   const [sheet, setSheet] = useState(null);
   const itemsOn = useCalendarItems();
 
@@ -81,6 +82,7 @@ export default function Calendar() {
     else if (item.type === 'trip') goTo('trips');
     else if (item.type === 'bill') goTo('bills');
     else if (item.type === 'chore') goTo('chores');
+    else if (item.type === 'todo') goTo('mylist');
   };
 
   const agendaDays = useMemo(() => Array.from({ length: 90 }, (_, i) => addDays(today, i)), [today]);
@@ -115,6 +117,7 @@ export default function Calendar() {
           ['trips', '✈️', 'Trips'],
           ['bills', '💶', 'Bills'],
           ['chores', '🧹', 'Chores'],
+          ['todos', '☑️', 'To-do'],
         ].map(([k, icon, label]) => (
           <button key={k} className={`chip small ${layers[k] ? 'active' : ''}`} onClick={() => toggleLayer(k)} aria-pressed={layers[k]}>
             {icon} {__t(label)}

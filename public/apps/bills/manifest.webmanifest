@@ -1,0 +1,30 @@
+{
+ "id": "./",
+ "name": "TikTik Λογαριασμοί",
+ "short_name": "Λογαριασμοί",
+ "description": "TikTik · Λογαριασμοί",
+ "start_url": "./#/bills",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "theme_color": "#f6f7f9",
+ "background_color": "#f6f7f9",
+ "icons": [
+  {
+   "src": "../../icons/bills-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/bills-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/bills-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

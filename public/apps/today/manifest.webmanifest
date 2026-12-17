@@ -1,0 +1,30 @@
+{
+ "id": "./",
+ "name": "TikTik Σήμερα",
+ "short_name": "Σήμερα",
+ "description": "TikTik · Σήμερα",
+ "start_url": "./#/today",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "theme_color": "#f6f7f9",
+ "background_color": "#f6f7f9",
+ "icons": [
+  {
+   "src": "../../icons/today-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/today-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/today-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

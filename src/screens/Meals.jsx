@@ -1,3 +1,4 @@
+import { appView } from '../components/Layout';
 import { useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Loader2, Moon, Pencil, Plus, ShoppingCart, Soup, Sparkles, Trash2, X } from 'lucide-react';
 import { auth } from '../firebase';
@@ -125,17 +126,21 @@ function ShoppingReview({ ingredients, label, onClose }) {
 }
 
 export default function Meals() {
-  const [view, setView] = useState('plan');
+  const fixed = appView();
+  const [stored, setView] = useState('plan');
+  const view = fixed || stored;
   return (
     <div className="screen">
-      <Segmented
-        options={[
-          { id: 'plan', label: 'Week plan' },
-          { id: 'recipes', label: 'Recipes' },
-        ]}
-        value={view}
-        onChange={setView}
-      />
+      {!fixed && (
+        <Segmented
+          options={[
+            { id: 'plan', label: 'Week plan' },
+            { id: 'recipes', label: 'Recipes' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      )}
       {view === 'plan' ? <WeekPlan /> : <Recipes />}
     </div>
   );

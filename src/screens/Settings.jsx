@@ -143,14 +143,24 @@ export default function Settings() {
           <Smartphone size={18} /> Separate apps
         </h3>
         <p className="muted small">Each part of TikTik can sit on your phone as its own app with its own icon. Open one and add it to the home screen. Everything stays in sync with the full app.</p>
-        <div className="app-list">
-          {Object.entries(APPS).map(([k, a]) => (
-            <a key={k} className="app-tile" href={browserHref(`${ROOT}apps/${k}/`)} target="_blank" rel="noopener">
-              <img src={`${ROOT}icons/${k}-192.png`} alt="" width="44" height="44" />
-              {a.name}
-            </a>
-          ))}
-        </div>
+        {[
+          ['section', __t('Whole sections')],
+          ['sub', __t('Single parts')],
+        ].map(([kind, label]) => (
+          <div key={kind}>
+            <p className="app-group">{label}</p>
+            <div className="app-list">
+              {Object.entries(APPS)
+                .filter(([, a]) => a.kind === kind)
+                .map(([k, a]) => (
+                  <a key={k} className="app-tile" href={browserHref(`${ROOT}apps/${k}/`)} target="_blank" rel="noopener">
+                    <img src={`${ROOT}icons/${k}-192.png`} alt="" width="44" height="44" />
+                    {a.name}
+                  </a>
+                ))}
+            </div>
+          </div>
+        ))}
         <p className="muted small">{isIOS() ? __t('iPhone: tap the app → it opens in Safari → Share ⬆️ → Add to Home Screen (keep «Open as Web App» on). Then open it from the new icon and sign in once.') : __t('Android: tap the app → it opens in Chrome → menu ⋮ → Install app (or the Install button). Then open it from the new icon.')}</p>
       </section>
 

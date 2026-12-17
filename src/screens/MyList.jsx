@@ -1,3 +1,4 @@
+import { appView } from '../components/Layout';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Lock, Plus, Trash2, ListTodo, StickyNote } from 'lucide-react';
 import { useApp } from '../store';
@@ -18,7 +19,8 @@ const parseQuickDate = (text, today) => {
 const VIEW_KEY = 'tiktik-mylist-view';
 
 export default function MyList() {
-  const [view, setViewState] = useState(() => {
+  const fixed = appView();
+  const [stored, setViewState] = useState(() => {
     try {
       return localStorage.getItem(VIEW_KEY) || 'todo';
     } catch {
@@ -31,16 +33,19 @@ export default function MyList() {
       localStorage.setItem(VIEW_KEY, v);
     } catch {}
   };
+  const view = fixed || stored;
   return (
     <div className="screen">
-      <Segmented
-        options={[
-          { id: 'todo', label: 'To-do' },
-          { id: 'notes', label: 'Notes' },
-        ]}
-        value={view}
-        onChange={setView}
-      />
+      {!fixed && (
+        <Segmented
+          options={[
+            { id: 'todo', label: 'To-do' },
+            { id: 'notes', label: 'Notes' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      )}
       <p className="private-note">
         <Lock size={14} /> Only you can see this.
       </p>

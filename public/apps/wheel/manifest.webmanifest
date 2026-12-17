@@ -1,0 +1,30 @@
+{
+ "id": "./",
+ "name": "TikTik Τροχός",
+ "short_name": "Τροχός",
+ "description": "TikTik · Τροχός",
+ "start_url": "./#/wheel",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "theme_color": "#f6f7f9",
+ "background_color": "#f6f7f9",
+ "icons": [
+  {
+   "src": "../../icons/wheel-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/wheel-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../../icons/wheel-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
