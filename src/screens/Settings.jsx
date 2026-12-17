@@ -145,13 +145,13 @@ export default function Settings() {
         <p className="muted small">Each part of TikTik can sit on your phone as its own app with its own icon. Open one and add it to the home screen. Everything stays in sync with the full app.</p>
         <div className="app-list">
           {Object.entries(APPS).map(([k, a]) => (
-            <a key={k} className="app-tile" href={`${ROOT}apps/${k}/`} target="_blank" rel="noopener">
+            <a key={k} className="app-tile" href={browserHref(`${ROOT}apps/${k}/`)} target="_blank" rel="noopener">
               <img src={`${ROOT}icons/${k}-192.png`} alt="" width="44" height="44" />
               {a.name}
             </a>
           ))}
         </div>
-        <p className="muted small">{isIOS() ? __t('iPhone: open it in Safari → Share ⬆️ → Add to Home Screen. You may need to sign in once in each app.') : __t('Android: open it in Chrome → menu ⋮ → Add to Home screen (or the Install button that appears).')}</p>
+        <p className="muted small">{isIOS() ? __t('iPhone: tap the app → it opens in Safari → Share ⬆️ → Add to Home Screen (keep «Open as Web App» on). Then open it from the new icon and sign in once.') : __t('Android: tap the app → it opens in Chrome → menu ⋮ → Install app (or the Install button). Then open it from the new icon.')}</p>
       </section>
 
       <section className="card">
@@ -285,4 +285,13 @@ function PushTest({ subscribed }) {
       )}
     </div>
   );
+}
+
+const standalone = () => { try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch { return false; } };
+function browserHref(url) {
+  if (!standalone()) return url;
+  const u = new URL(url, window.location.href);
+  if (isIOS()) return `x-safari-${u.href}`;
+  if (/android/i.test(navigator.userAgent)) return `intent://${u.host}${u.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u.href)};end`;
+  return u.href;
 }

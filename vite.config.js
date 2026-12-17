@@ -11,7 +11,7 @@ export default defineConfig({
       enforce: 'post',
       generateBundle(_, bundle) {
         for (const f of Object.values(bundle)) {
-          if (f.type === 'asset' && f.fileName.endsWith('.html') && String(f.source).includes('name="tiktik-app"')) f.source = String(f.source).replace(/<link rel="manifest" href="[^"]*manifest\.webmanifest">/, (m) => (m.includes('"manifest.webmanifest"') ? m : ''));
+          if (f.type === 'asset' && f.fileName.endsWith('.html') && String(f.source).includes('name="tiktik-root"')) f.source = String(f.source).replace(/<link rel="manifest" href="\.\/manifest\.webmanifest">/, '');
         }
       },
     },
@@ -30,15 +30,15 @@ export default defineConfig({
         background_color: '#f6f7f9',
         display: 'standalone',
         orientation: 'portrait',
-        id: './',
-        start_url: './#/today',
-        scope: './',
+        id: '../../',
+        start_url: './apps/main/#/today',
+        scope: './apps/main/',
         shortcuts: [
-          { name: 'Shopping', short_name: 'Shopping', url: './#/shopping', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'Household Chores', short_name: 'Chores', url: './#/chores', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'Meals', short_name: 'Meals', url: './#/meals', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'My List', short_name: 'My List', url: './#/mylist', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'Athens', short_name: 'Athens', url: './#/athens', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Shopping', short_name: 'Shopping', url: './apps/main/#/shopping', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Household Chores', short_name: 'Chores', url: './apps/main/#/chores', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Meals', short_name: 'Meals', url: './apps/main/#/meals', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'My List', short_name: 'My List', url: './apps/main/#/mylist', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Athens', short_name: 'Athens', url: './apps/main/#/athens', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
         ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -52,7 +52,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      input: Object.fromEntries([['index', 'index.html'], ...['shopping', 'home', 'together', 'calendar', 'athens', 'me'].map((n) => [n, `apps/${n}/index.html`])]),
+      input: Object.fromEntries([['index', 'index.html'], ...['main', 'shopping', 'home', 'together', 'calendar', 'athens', 'me'].map((n) => [n, `apps/${n}/index.html`])]),
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';

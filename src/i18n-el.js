@@ -498,6 +498,8 @@ export default {
   'One last step: set up your home.': 'Ένα τελευταίο βήμα: φτιάξε το σπίτι σας.',
   Food: 'Τρόφιμα',
   serving: 'μερίδα',
+  'iPhone: tap the app → it opens in Safari → Share ⬆️ → Add to Home Screen (keep «Open as Web App» on). Then open it from the new icon and sign in once.': 'iPhone: πάτα την εφαρμογή → ανοίγει στο Safari → Κοινοποίηση ⬆️ → Προσθήκη στην οθόνη Αφετηρίας (άφησε ανοιχτό το «Άνοιγμα ως εφαρμογή Ιστού»). Μετά άνοιξέ την από το νέο εικονίδιο και συνδέσου μία φορά.',
+  'Android: tap the app → it opens in Chrome → menu ⋮ → Install app (or the Install button). Then open it from the new icon.': 'Android: πάτα την εφαρμογή → ανοίγει στο Chrome → μενού ⋮ → Εγκατάσταση εφαρμογής (ή το κουμπί Εγκατάσταση). Μετά άνοιξέ την από το νέο εικονίδιο.',
   'Each part of TikTik can sit on your phone as its own app with its own icon. Open one and add it to the home screen. Everything stays in sync with the full app.': 'Κάθε κομμάτι του TikTik μπορεί να μπει στο κινητό σαν ξεχωριστή εφαρμογή με δικό της εικονίδιο. Άνοιξε μία και πρόσθεσέ τη στην αρχική οθόνη. Όλα μένουν συγχρονισμένα με την κανονική εφαρμογή.',
   'Hide': 'Απόκρυψη',
   "I'm going — add to calendar": 'Θα πάω — στο ημερολόγιο',

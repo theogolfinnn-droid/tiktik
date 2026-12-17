@@ -401,7 +401,7 @@ function AppShell({ route, go, onSearch, onAdd, badges, overdue, drawer, setDraw
             </div>
             <div className="drawer-section">
               <DrawerLink r="settings" route={route} go={go} />
-              <a className="drawer-link" href={`${ROOT}index.html#/today`}>
+              <a className="drawer-link" href={`${ROOT}apps/main/#/today`}>
                 <Home size={20} /> <span>{__t('Open the full TikTik')}</span>
               </a>
             </div>

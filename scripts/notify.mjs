@@ -63,7 +63,7 @@ async function sendTo(member, kind, payload) {
   const prefs = { ...DEFAULT_PREFS, ...(member.prefs || {}) };
   if (!prefs.enabled || prefs[kind] === false) return;
   for (const sub of member.subs) {
-    const body = JSON.stringify({ ...payload, url: `${APP_URL || '.'}/#/${payload.route || 'chores'}` });
+    const body = JSON.stringify({ ...payload, url: `${APP_URL || '.'}/apps/main/#/${payload.route || 'chores'}` });
     if (DRY_RUN) {
       console.log(`[dry] → ${member.name}: ${payload.title} — ${payload.body}`);
       continue;
@@ -105,7 +105,7 @@ async function processHousehold(hSnap) {
       const before = sent;
       for (const sub of m.subs) {
         try {
-          if (!DRY_RUN) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify({ title: '✅ Οι ειδοποιήσεις δουλεύουν', body: 'Αυτή είναι η δοκιμαστική ειδοποίηση του TikTik.', tag: 'test', url: `${APP_URL || '.'}/#/settings` }), { TTL: 3600 });
+          if (!DRY_RUN) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify({ title: '✅ Οι ειδοποιήσεις δουλεύουν', body: 'Αυτή είναι η δοκιμαστική ειδοποίηση του TikTik.', tag: 'test', url: `${APP_URL || '.'}/apps/main/#/settings` }), { TTL: 3600 });
           sent += 1;
         } catch (err) {
           if (err.statusCode === 404 || err.statusCode === 410) await sub.ref.delete();
