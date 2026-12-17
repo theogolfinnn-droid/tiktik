@@ -73,6 +73,23 @@ export const SECTIONS = {
   settings: { label: 'Settings', title: 'Settings', Icon: Settings, routes: ['settings'], hidden: true },
 };
 
+export const APPS = {
+  shopping: { name: 'Ψώνια', icon: '🛒', routes: ['shopping', 'purchased', 'stores'], section: 'home' },
+  home: { name: 'Σπίτι', icon: '🏠', routes: ['shopping', 'chores', 'meals', 'plants', 'bills'], section: 'home' },
+  together: { name: 'Μαζί', icon: '💞', routes: ['together', 'trips', 'watch', 'wheel', 'owed'], section: 'together' },
+  calendar: { name: 'Ημερολόγιο', icon: '📅', routes: ['calendar', 'today'], section: 'me' },
+  athens: { name: 'Αθήνα', icon: '🎟', routes: ['athens'], section: 'athens' },
+  me: { name: 'Τα δικά μου', icon: '☑️', routes: ['mylist', 'schedule'], section: 'me' },
+};
+export const APP_MODE = (() => {
+  try {
+    const m = document.querySelector('meta[name="tiktik-app"]')?.content;
+    return APPS[m] ? m : null;
+  } catch {
+    return null;
+  }
+})();
+
 export const sectionOf = (r) => Object.keys(SECTIONS).find((k) => SECTIONS[k].routes.includes(r) || (SECTIONS[k].extra || []).includes(r)) || 'today';
 
 const LAST_KEY = 'tiktik-last-sub';
@@ -136,7 +153,7 @@ function runIntent() {
 export function useRoute() {
   const read = () => {
     const r = window.location.hash.replace(/^#\/?/, '').split('?')[0];
-    return ROUTES[r] ? r : 'today';
+    return ROUTES[r] ? r : APP_MODE ? APPS[APP_MODE].routes[0] : 'today';
   };
   const [route, setRoute] = useState(read);
   useEffect(() => {
@@ -211,6 +228,8 @@ export function Shell({ route, go, children, onSearch, onAdd }) {
   const isSub = !S.routes.includes(route);
 
   useEffect(() => setDrawer(false), [route]);
+
+  if (APP_MODE) return <AppShell route={route} go={go} onSearch={onSearch} onAdd={onAdd} badges={badges} overdue={overdue} drawer={drawer} setDrawer={setDrawer} children={children} />;
 
   return (
     <div className="shell" data-section={section}>
@@ -308,6 +327,143 @@ export function Shell({ route, go, children, onSearch, onAdd }) {
           </aside>
         </div>
       )}
+    </div>
+  );
+}
+
+function AppShell({ route, go, onSearch, onAdd, badges, overdue, drawer, setDrawer, children }) {
+  const A = APPS[APP_MODE];
+  const inApp = A.routes.includes(route);
+  return (
+    <div className="shell app-mode" data-section={A.section} data-app={APP_MODE}>
+      <header className="topbar">
+        <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Open menu">
+          <Menu size={22} />
+        </button>
+        <h1>{inApp && A.routes.length === 1 ? A.name : ROUTES[route].title}</h1>
+        <button className="icon-btn" onClick={onSearch} aria-label="Search everything" title="Search">
+          <Search size={21} />
+        </button>
+        <SyncBadge compact onClick={() => go('settings')} />
+      </header>
+      {!inApp && (
+        <nav className="subtabs back">
+          <button onClick={() => go(A.routes[0])}>
+            <ChevronLeft size={18} /> <span>{A.name}</span>
+          </button>
+        </nav>
+      )}
+      <InstallBanner />
+      <main className="content" key={route}>
+        {children}
+      </main>
+      {onAdd && (
+        <button className="fab global-fab" onClick={onAdd} aria-label="Add something">
+          <Plus size={26} />
+        </button>
+      )}
+      {A.routes.length > 1 && (
+        <nav className="bottombar">
+          {A.routes.map((r) => {
+            const Icon = ROUTES[r].icon;
+            return (
+              <button key={r} className={route === r ? 'active' : ''} onClick={() => go(r)} aria-label={ROUTES[r].title}>
+                <span className="nav-icon">
+                  <Icon size={22} />
+                  {badges[r] > 0 && <span className={`nav-badge ${r === 'chores' && overdue ? 'danger' : ''}`}>{badges[r]}</span>}
+                </span>
+                <span>{ROUTES[r].title}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      {drawer && (
+        <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setDrawer(false)}>
+          <aside className="drawer" aria-label="Menu">
+            <div className="drawer-head">
+              <div className="brand">
+                <img src={`${import.meta.env.BASE_URL}icons/${APP_MODE}-192.png`} alt="" width="36" height="36" />
+                <div>
+                  <strong>{A.name}</strong>
+                  <span>TikTik</span>
+                </div>
+              </div>
+              <button className="icon-btn" onClick={() => setDrawer(false)} aria-label="Close menu">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="drawer-section">
+              {A.routes.map((r) => (
+                <DrawerLink key={r} r={r} route={route} go={go} />
+              ))}
+            </div>
+            <div className="drawer-section">
+              <DrawerLink r="settings" route={route} go={go} />
+              <a className="drawer-link" href={`${import.meta.env.BASE_URL}index.html#/today`}>
+                <Home size={20} /> <span>{__t('Open the full TikTik')}</span>
+              </a>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+let deferredInstall = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    window.dispatchEvent(new Event('tiktik-installable'));
+  });
+}
+
+export function InstallBanner() {
+  const key = `tiktik-install-dismissed-${APP_MODE || 'main'}`;
+  const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone);
+  const [hidden, setHidden] = useState(() => standalone || localStorage.getItem(key) === '1');
+  const [canPrompt, setCanPrompt] = useState(!!deferredInstall);
+  useEffect(() => {
+    const on = () => setCanPrompt(true);
+    window.addEventListener('tiktik-installable', on);
+    return () => window.removeEventListener('tiktik-installable', on);
+  }, []);
+  if (hidden || !APP_MODE) return null;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const name = APPS[APP_MODE].name;
+  const install = async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    await deferredInstall.userChoice.catch(() => null);
+    deferredInstall = null;
+    setHidden(true);
+  };
+  return (
+    <div className="install-banner card">
+      <img src={`${import.meta.env.BASE_URL}icons/${APP_MODE}-192.png`} alt="" width="40" height="40" />
+      <div className="grow">
+        <strong>{__tt('Install «{0}» as its own app', [name])}</strong>
+        <span className="muted small">
+          {canPrompt ? __t('It gets its own icon on your home screen.') : ios ? __t('In Safari: Share ⬆️ → Add to Home Screen.') : __t('In Chrome: menu ⋮ → Add to Home screen / Install app.')}
+        </span>
+      </div>
+      {canPrompt && (
+        <button className="btn small primary" onClick={install}>
+          {__t('Install')}
+        </button>
+      )}
+      <button
+        className="icon-btn small"
+        onClick={() => {
+          localStorage.setItem(key, '1');
+          setHidden(true);
+        }}
+        aria-label="Hide"
+      >
+        <X size={16} />
+      </button>
     </div>
   );
 }

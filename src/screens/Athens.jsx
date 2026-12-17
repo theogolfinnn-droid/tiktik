@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clapperboard, ExternalLink, Film, Landmark, Plus, Star, X as XIcon, BellRing, Heart, Loader2, MapPin, Music, Mic, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
+import { CalendarCheck, CalendarPlus, CalendarDays, Clapperboard, ExternalLink, Film, Landmark, Plus, Star, X as XIcon, BellRing, Heart, Loader2, MapPin, Music, Mic, RefreshCw, Tag, Theater, Trophy } from 'lucide-react';
 import { auth } from '../firebase';
 import { recipeAiUrl } from '../config';
 import { useApp } from '../store';
@@ -7,6 +7,7 @@ import { Chips, Empty, SearchBar, Segmented, SelectFilter, useToast } from '../c
 import { addIdea, saveAthensWatch } from '../actions';
 import { LOCALE, addDays, todayStr } from '../lib/dates';
 import { nextFreeMuseumDays } from '../lib/museums';
+import { EventSheet } from './Calendar';
 
 const CACHE = 'tiktik-athens-4';
 const SEEN = 'tiktik-athens-seen';
@@ -174,6 +175,7 @@ function Shows({ plays, filters, save, cat, catName, Icon, searchLabel }) {
               sub={(p.genres || []).map((g) => nameOf(f.genre, g)).filter(Boolean).join(', ')}
               link={p.link}
               onSave={() => save({ title: p.title, notes: [p.venue, p.dates].filter(Boolean).join(' · ') || null, link: p.link }, cat, catName)}
+              go={{ title: p.title, place: p.venue, link: p.link }}
             />
           ))}
         </ul>
@@ -228,6 +230,7 @@ function Cinema({ data, save }) {
               meta={[m.new ? __t('New this week') : null, m.genre].filter(Boolean).join(' · ')}
               link={m.link}
               onSave={() => save({ title: m.title, notes: m.genre || null, link: m.link }, 'movies', 'Ταινίες')}
+              go={{ title: `🎬 ${m.title}`, link: m.link }}
             />
           ))}
         </ul>
@@ -360,6 +363,7 @@ function NewsTab({ feed, save }) {
                     meta={[x.free ? __t('Free') : null, String(x.sub || '').replace(/\d{4}-\d{2}-\d{2}/g, (m) => shortDate(m))].filter(Boolean).join(' · ')}
                     link={x.link}
                     onSave={() => save({ title: x.title, notes: x.sub || null, link: x.link, date: x.when || null }, ...(KIND_CAT[x.kind] || []))}
+                    go={{ title: x.title, date: x.when, link: x.link }}
                   />
                 ))}
             </ul>
@@ -412,6 +416,7 @@ function CityTab({ items, save }) {
       meta={[e.free ? __t('Free') : null, long ? __tt('until {0}', [shortDate(e.to)]) : e.to && e.to !== e.from ? `${shortDate(e.from)} – ${shortDate(e.to)}` : null, e.time, e.place, e.area].filter(Boolean).join(' · ')}
       link={e.link}
       onSave={() => save({ title: e.title, notes: [e.place, e.area, e.time].filter(Boolean).join(' · ') || null, link: e.link, date: long ? null : e.from }, 'outings', 'Εκδρομές')}
+      go={{ title: e.title, date: long ? null : e.from, time: e.time, place: [e.place, e.area].filter(Boolean).join(', '), link: e.link }}
     />
   );
   return (
@@ -456,7 +461,9 @@ const shortDate = (d) => {
   return new Date(y, m - 1, day).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 };
 
-function Row({ title, meta, sub, link, onSave }) {
+function Row({ title, meta, sub, link, onSave, go }) {
+  const { allEvents } = useApp();
+  const inCal = !!go && allEvents.some((ev) => (link && ev.link === link) || (ev.title === go.title && (!go.date || ev.date === go.date)));
   return (
     <li className="row athens-row">
       <div className="row-main">
@@ -465,6 +472,11 @@ function Row({ title, meta, sub, link, onSave }) {
         {sub && <div className="row-note">{sub}</div>}
       </div>
       <div className="athens-actions">
+        {go && (
+          <button className={`icon-btn ${inCal ? 'in-cal' : ''}`} onClick={() => openGo(go)} aria-label={inCal ? 'In the calendar' : "I'm going — add to calendar"} title={inCal ? 'In the calendar' : "I'm going — add to calendar"}>
+            {inCal ? <CalendarCheck size={18} /> : <CalendarPlus size={18} />}
+          </button>
+        )}
         {onSave && (
           <button className="icon-btn" onClick={onSave} aria-label="Save to Together" title="Save to Together">
             <Heart size={18} />
@@ -480,7 +492,19 @@ function Row({ title, meta, sub, link, onSave }) {
   );
 }
 
+let openGo = () => {};
+
+function goPreset(g) {
+  const today = todayStr();
+  const date = g.date && g.date >= today ? g.date : today;
+  const time = /^\d{1,2}:\d{2}/.test(g.time || '') ? g.time.slice(0, 5).padStart(5, '0') : null;
+  const end = time ? `${String((Number(time.slice(0, 2)) + 2) % 24).padStart(2, '0')}${time.slice(2)}` : null;
+  return { title: g.title, date, allDay: !time, time: time || '20:00', endTime: end || '22:00', location: g.place || '', link: g.link || '', kind: 'social', reminders: time ? [1440, 120] : [0], notify: 'both', private: false };
+}
+
 export default function Athens() {
+  const [goSheet, setGoSheet] = useState(null);
+  openGo = (g) => setGoSheet(goPreset(g));
   const { ctx, togetherCats } = useApp();
   const toast = useToast();
   const { data, busy, error, load } = useAthens();
@@ -525,6 +549,7 @@ export default function Athens() {
 
   return (
     <div className="screen athens">
+      {goSheet && <EventSheet preset={goSheet} date={goSheet.date} onClose={() => setGoSheet(null)} />}
       <Chips
         className="athens-tabs"
         options={[
@@ -576,6 +601,7 @@ export default function Athens() {
                   sub={[e.artists?.length ? e.artists.join(', ') : null, e.going ? __tt('{0} going', [e.going]) : null].filter(Boolean).join(' · ')}
                   link={e.link}
                   onSave={() => save({ title: e.title, notes: [e.venue, e.time].filter(Boolean).join(' · ') || null, link: e.link, date: e.date }, 'concerts', 'Συναυλίες')}
+                  go={{ title: e.title, date: e.date, time: e.time, place: e.venue, link: e.link }}
                 />
               ))}
             </ul>
@@ -620,7 +646,7 @@ export default function Athens() {
                   {matches
                     .filter((m) => m.date === d)
                     .map((m, i) => (
-                      <Row key={m.id || i} title={`${m.sport === 'basketball' ? '🏀' : '⚽'} ${m.time} · ${m.match}`} meta={m.competition} />
+                      <Row key={m.id || i} title={`${m.sport === 'basketball' ? '🏀' : '⚽'} ${m.time} · ${m.match}`} meta={m.competition} go={{ title: `${m.sport === 'basketball' ? '🏀' : '⚽'} ${m.match}`, date: m.date, time: m.time }} />
                     ))}
                 </ul>
               </section>

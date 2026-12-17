@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Bell, CloudOff, Copy, LogOut, Moon, RefreshCw, Share2, Smartphone, UserRound, Users, Check } from 'lucide-react';
 import { sendPasswordResetEmail, signOut } from 'firebase/auth';
-import { auth } from '../firebase';
+import { auth, db } from '../firebase';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useApp } from '../store';
 import { Avatar, Segmented, Toggle, useConfirm, useToast } from '../components/ui';
 import { DEFAULT_NOTIFICATIONS, updateHouseholdName, updateMemberInfo, updateNotificationPrefs } from '../actions';
 import { currentSubscription, disablePush, enablePush, isIOS, isStandalone, pushSupport } from '../lib/push';
 import { formatDateTime } from '../lib/dates';
 import { useTheme } from '../theme';
+import { APPS } from '../components/Layout';
 import { lang, setLang } from '../i18n';
 
 const COLORS = ['#6366f1', '#f97316', '#0ea5e9', '#ec4899', '#10b981', '#8b5cf6', '#ef4444', '#eab308'];
@@ -137,6 +139,22 @@ export default function Settings() {
 
       <section className="card">
         <h3>
+          <Smartphone size={18} /> Separate apps
+        </h3>
+        <p className="muted small">Each part of TikTik can sit on your phone as its own app with its own icon. Open one and add it to the home screen. Everything stays in sync with the full app.</p>
+        <div className="app-list">
+          {Object.entries(APPS).map(([k, a]) => (
+            <a key={k} className="app-tile" href={`${import.meta.env.BASE_URL}${k}.html`} target="_blank" rel="noopener">
+              <img src={`${import.meta.env.BASE_URL}icons/${k}-192.png`} alt="" width="44" height="44" />
+              {a.name}
+            </a>
+          ))}
+        </div>
+        <p className="muted small">{isIOS() ? __t('iPhone: open it in Safari → Share ⬆️ → Add to Home Screen. You may need to sign in once in each app.') : __t('Android: open it in Chrome → menu ⋮ → Add to Home screen (or the Install button that appears).')}</p>
+      </section>
+
+      <section className="card">
+        <h3>
           <Bell size={18} /> Notifications
         </h3>
         {support.ok ? (
@@ -146,6 +164,7 @@ export default function Settings() {
         ) : (
           <p className="notice">{support.reason}</p>
         )}
+        <PushTest subscribed={subscribed} />
         <Toggle label="Reminders" hint="Master switch for all reminders" checked={prefs.enabled} onChange={setPref('enabled')} />
         <Toggle label="New chores assigned to me" checked={prefs.newAssignments} onChange={setPref('newAssignments')} disabled={!prefs.enabled} />
         <Toggle label="Chores due today or tomorrow" checked={prefs.dueSoon} onChange={setPref('dueSoon')} disabled={!prefs.enabled} />
@@ -227,6 +246,42 @@ export default function Settings() {
         </button>
       </section>
       <p className="hint-text center">TikTik v1.0</p>
+    </div>
+  );
+}
+
+function PushTest({ subscribed }) {
+  const { authUser, userDoc } = useApp();
+  const [state, setState] = useState(null);
+  const t = userDoc?.testPushAt?.toMillis?.() || 0;
+  const done = userDoc?.testPushDone?.toMillis?.() || 0;
+  const res = userDoc?.testPushResult;
+  const waiting = t > done && Date.now() - t < 6 * 3600 * 1000;
+  const run = async () => {
+    setState('local');
+    try {
+      const reg = await navigator.serviceWorker?.ready;
+      if (reg && Notification.permission === 'granted') await reg.showNotification('🔔 TikTik', { body: __t('This device can show notifications.'), tag: 'local-test', icon: `${import.meta.env.BASE_URL}icons/icon-192.png` });
+    } catch {}
+    await setDoc(doc(db, 'users', authUser.uid), { testPushAt: serverTimestamp() }, { merge: true });
+    setState('sent');
+  };
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  return (
+    <div className="push-test">
+      <div className="muted small">
+        {__t('This device')}: {perm === 'granted' ? '✅' : perm === 'denied' ? '⛔' : '❔'} {__t(perm === 'granted' ? 'notifications allowed' : perm === 'denied' ? 'notifications blocked in browser settings' : 'notifications not allowed yet')}
+        {perm === 'granted' && (subscribed ? ` · ${__t('connected for reminders')}` : ` · ${__t('not connected — press Turn on')}`)}
+      </div>
+      <button className="btn small" onClick={run} disabled={!subscribed || waiting || state === 'local'}>
+        🔔 {__t('Send a test notification')}
+      </button>
+      {waiting && <div className="muted small">{__t('Sent to the server. It arrives within about 5 minutes.')}</div>}
+      {!waiting && res && done > 0 && (
+        <div className="muted small">
+          {res.delivered > 0 ? __tt('Last test: delivered to {0} of {1} devices.', [res.delivered, res.devices]) : __tt('Last test: no device received it ({0} registered). Press Turn on again on this device.', [res.devices])}
+        </div>
+      )}
     </div>
   );
 }

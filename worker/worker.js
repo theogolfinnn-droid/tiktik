@@ -126,16 +126,52 @@ function htmlToLinkedText(html, base) {
   return htmlToText(withLinks);
 }
 
+async function callGemini(env, model, system, text, cfg, opts = {}) {
+  const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : null;
+  const send = async (thinking) => {
+    const ctrl = new AbortController();
+    const left = deadline ? deadline - Date.now() : 0;
+    if (deadline && left <= 0) return new Response('timeout', { status: 504 });
+    const t = deadline ? setTimeout(() => ctrl.abort(), left) : null;
+    try {
+      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      signal: ctrl.signal,
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text }] }],
+        generationConfig: { responseMimeType: 'application/json', ...cfg, ...(thinking ? { thinkingConfig: thinking } : {}) },
+      }),
+    });
+    } catch {
+      return new Response('timeout', { status: 504 });
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  };
+  const tries = opts.tries ?? 4;
+  let thinking = { thinkingLevel: 'low' };
+  let res;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    res = await send(thinking);
+    if (res.status === 400 && thinking?.thinkingLevel) {
+      thinking = { thinkingBudget: 0 };
+      res = await send(thinking);
+    }
+    if (res.status === 400 && thinking) {
+      thinking = null;
+      res = await send(thinking);
+    }
+    if (![500, 502, 503, 504, 524].includes(res.status)) return res;
+    if (attempt === tries - 1 || (deadline && Date.now() > deadline - 2000)) break;
+    await new Promise((r) => setTimeout(r, [1500, 4000, 8000][attempt] || 8000));
+  }
+  return res;
+}
+
 async function gemini(env, model, system, text, maxTokens = 16000) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: maxTokens },
-    }),
-  });
+  const res = await callGemini(env, model, system, text, { temperature: 0.2, maxOutputTokens: maxTokens });
   if (!res.ok) throw new Error(`gemini ${res.status}`);
   const data = await res.json();
   const out = (data.candidates?.[0]?.content?.parts || []).map((p) => (p.thought ? '' : p.text || '')).join('');
@@ -724,16 +760,10 @@ export default {
     }
 
     const model = env.MODEL || MODEL;
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: RULES }] },
-        contents: [{ role: 'user', parts: [{ text: `Καταστήματα που υπάρχουν: ${stores.join(', ') || 'Σούπερ μάρκετ'}\n\nΣυνταγή:\n${text}` }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 8000 },
-      }),
-    });
-    if (!res.ok) return reply({ error: res.status === 429 ? 'quota' : 'ai_failed', status: res.status }, 502, origin);
+    const prompt = `Καταστήματα που υπάρχουν: ${stores.join(', ') || 'Σούπερ μάρκετ'}\n\nΣυνταγή:\n${text}`;
+    let res = await callGemini(env, model, RULES, prompt, { temperature: 0.3, maxOutputTokens: 8000 }, { deadlineMs: 45000, tries: 2 });
+    if (!res.ok && res.status !== 400) res = await callGemini(env, env.LIST_MODEL || LIST_MODEL, RULES, prompt, { temperature: 0.3, maxOutputTokens: 8000 }, { deadlineMs: 50000, tries: 2 });
+    if (!res.ok) return reply({ error: res.status === 429 ? 'quota' : res.status >= 500 ? 'busy' : 'ai_failed', status: res.status }, 502, origin);
     const data = await res.json();
     const out = (data.candidates?.[0]?.content?.parts || []).map((p) => (p.thought ? '' : p.text || '')).join('');
     try {

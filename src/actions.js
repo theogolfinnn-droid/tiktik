@@ -743,6 +743,9 @@ function cleanEvent(v) {
     notify: v.private ? 'me' : v.notify || 'both',
     private: !!v.private,
     countYears: !!v.countYears,
+    icon: v.icon || null,
+    color: v.color || null,
+    link: v.link || null,
     location: String(v.location || '').trim() || null,
     notes: String(v.notes || '').trim() || null,
   };
@@ -923,4 +926,49 @@ export function updateWatch(ctx, w, patch) {
 
 export function deleteWatch(ctx, w) {
   track(deleteDoc(ref(ctx, 'watch', w.id)), errorHandler);
+}
+
+export function saveEventKinds(ctx, list) {
+  track(updateDoc(doc(db, 'households', ctx.hid), { eventKinds: list }), errorHandler);
+}
+
+export function syncPrepEvents(ctx, date, slot, dishes, recipeMap, prepSteps, prepWhen) {
+  const b = writeBatch(db);
+  let n = 0;
+  for (const dish of dishes) {
+    const r = dish.recipeId && recipeMap[dish.recipeId];
+    if (!r) continue;
+    for (const step of prepSteps(r.notes)) {
+      if (n >= 8) break;
+      const when = prepWhen(date, slot, step);
+      const short = step.text.length > 70 ? `${step.text.slice(0, 67)}…` : step.text;
+      b.set(ref(ctx, 'events', `prep_${date}_${slot}_${n}`), {
+        title: `${r.name}: ${short}`,
+        kind: 'other',
+        icon: '⏰',
+        color: '#d97706',
+        date: when.date,
+        endDate: null,
+        allDay: false,
+        time: when.time,
+        endTime: null,
+        repeat: 'none',
+        until: null,
+        reminders: [0],
+        notify: 'both',
+        private: false,
+        countYears: false,
+        location: null,
+        link: null,
+        notes: `${slot === 'dinner' ? 'Για το βραδινό' : 'Για το μεσημεριανό'} της ${date.slice(8, 10)}/${date.slice(5, 7)}`,
+        auto: 'prep',
+        createdBy: ctx.uid,
+        createdAt: now(),
+        sent: {},
+      });
+      n += 1;
+    }
+  }
+  for (let i = n; i < 8; i++) b.delete(ref(ctx, 'events', `prep_${date}_${slot}_${i}`));
+  commit(b);
 }

@@ -56,7 +56,7 @@ function emojiFor(h) {
 }
 
 export default function Today() {
-  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants, allEvents, trips, bills } = useApp();
+  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants, allEvents, trips, bills, household } = useApp();
   const toast = useToast();
   const now = new Date();
   const today = todayStr();
@@ -226,7 +226,7 @@ export default function Today() {
               )}
               {ups.map(({ e, d, inDays }) => (
                 <li key={`${e.id}${d}`} onClick={() => go('calendar')}>
-                  <span className="mini-emoji">{kindOf(e.kind).icon}</span>
+                  <span className="mini-emoji">{e.icon || kindOf(e.kind, household?.eventKinds || []).icon}</span>
                   <span className="grow mini-title">
                     {e.title}
                     {yearsSince(e, d) ? ` · ${yearsSince(e, d)}` : ''}

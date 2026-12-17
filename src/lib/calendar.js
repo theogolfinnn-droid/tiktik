@@ -37,7 +37,11 @@ export const EVENT_KINDS = [
   { id: 'travel', icon: '✈️', el: 'Ταξίδι', color: '#059669' },
   { id: 'other', icon: '🗓️', el: 'Άλλο', color: '#64748b' },
 ];
-export const kindOf = (id) => EVENT_KINDS.find((k) => k.id === id) || EVENT_KINDS[0];
+export const kindOf = (id, custom = []) => custom.find((k) => k.id === id) || EVENT_KINDS.find((k) => k.id === id) || EVENT_KINDS[0];
+export const evIcon = (ev, custom) => ev.icon || kindOf(ev.kind, custom).icon;
+export const evColor = (ev, custom) => ev.color || kindOf(ev.kind, custom).color;
+export const KIND_ICONS = ['📌', '🎂', '💞', '🩺', '🦷', '💊', '💼', '📚', '🎓', '🥂', '🍽️', '🎉', '🎭', '🎬', '🎵', '⚽', '🏋️', '🧘', '✈️', '🚗', '🏠', '🧹', '🐶', '🐱', '👶', '👪', '💇', '💅', '🛍️', '💰', '🧾', '📞', '💻', '🎮', '⛪', '🗳️', '🌱', '⭐'];
+export const KIND_COLORS = ['#2563eb', '#db2777', '#e11d48', '#0891b2', '#4f46e5', '#d97706', '#059669', '#7c3aed', '#65a30d', '#64748b'];
 
 export function occursOn(ev, date) {
   const start = ev.date;

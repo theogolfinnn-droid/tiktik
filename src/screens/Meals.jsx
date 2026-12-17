@@ -2,9 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Loader2, Moon, Pencil, Plus, ShoppingCart, Soup, Sparkles, Trash2, X } from 'lucide-react';
 import { auth } from '../firebase';
 import { recipeAiUrl } from '../config';
+import { leadText, prepSteps, prepWhen } from '../lib/prep';
 import { useApp } from '../store';
 import { Empty, Field, SearchBar, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
-import { addIngredientsToShopping, addRecipe, deleteRecipe, setMeal, updateRecipe } from '../actions';
+import { addIngredientsToShopping, addRecipe, deleteRecipe, setMeal, syncPrepEvents, updateRecipe } from '../actions';
 import { addDays, LOCALE, parseDateStr, todayStr, toDateStr, toJsDate } from '../lib/dates';
 import { formatAmount, formatQty, matches, normalize, parseQuickAdd, scaleIngredients, splitScaledText, UNIT_SUGGESTIONS } from '../lib/format';
 
@@ -304,7 +305,12 @@ function MealPicker({ date, slot, current, onClose }) {
   };
   const close = () => {
     const before = JSON.stringify(mealDishes(current));
-    if (JSON.stringify(dishes) !== before) setMeal(ctx, date, slot, toMeal(dishes));
+    if (JSON.stringify(dishes) !== before) {
+      setMeal(ctx, date, slot, toMeal(dishes));
+      syncPrepEvents(ctx, date, slot, dishes, Object.fromEntries(recipes.map((r) => [r.id, r])), prepSteps, prepWhen);
+      const preps = dishes.flatMap((d) => prepSteps(recipes.find((r) => r.id === d.recipeId)?.notes));
+      if (preps.length) toast(__tt('⏰ Added {0} prep reminder(s) to the calendar', [preps.length]));
+    }
     onClose();
   };
   const title = `${SLOTS.find((s) => s.id === slot).label} · ${dayFmt.format(parseDateStr(date))}`;
@@ -659,6 +665,17 @@ function RecipeView({ recipe, onEdit, onClose }) {
         ) : (
           <p className="hint-text">Add the number of servings (Edit) to be able to scale this recipe.</p>
         )}
+        {prepSteps(recipe.notes).length > 0 && (
+          <div className="prep-banner">
+            <strong>⏰ {__t('Needs preparation ahead')}</strong>
+            {prepSteps(recipe.notes).map((p, i) => (
+              <span key={i}>
+                {leadText(p)}: {p.text}
+              </span>
+            ))}
+            <span className="muted small">{__t('When you put it in the week plan, a reminder goes to the calendar at the right time.')}</span>
+          </div>
+        )}
         {ings.length > 0 && (
           <section className="recipe-section">
             <h4>Ingredients</h4>
@@ -778,6 +795,7 @@ const AI_ERRORS = {
   fetch_failed: "Couldn't open that link. Paste the recipe text instead.",
   no_recipe: "I couldn't find a recipe in that text.",
   quota: 'Too many conversions right now. Try again in a little while.',
+  busy: 'Gemini is overloaded right now. Try again in a minute.',
   not_configured: 'Recipe conversion is not set up yet.',
 };
 

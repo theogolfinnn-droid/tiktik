@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat, Trash2, Users } from 'lucide-react';
 import { useApp } from '../store';
-import { addEvent, deleteEvent, skipEventDate, updateEvent } from '../actions';
+import { addEvent, deleteEvent, saveEventKinds, skipEventDate, updateEvent } from '../actions';
 import { Chips, Field, Segmented, Sheet, Toggle, useConfirm } from '../components/ui';
 import { todayStr } from '../lib/dates';
-import { addDays, EVENT_KINDS, eventsOn, isoDate, kindOf, REMINDERS, reminderText, REPEATS, timeRange, yearsSince } from '../lib/calendar';
+import { addDays, EVENT_KINDS, eventsOn, evColor, evIcon, isoDate, KIND_COLORS, KIND_ICONS, REMINDERS, reminderText, REPEATS, timeRange, yearsSince } from '../lib/calendar';
 import { goTo } from '../components/Layout';
 
 const MONTHS = ['Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος', 'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
@@ -23,10 +23,11 @@ const readJSON = (k, d) => {
 };
 
 export function useCalendarItems() {
-  const { allEvents, trips, tripItems, chores, bills } = useApp();
+  const { allEvents, trips, tripItems, chores, bills, household } = useApp();
+  const custom = household?.eventKinds || [];
   const layers = readJSON(LAYER_KEY, { trips: true, chores: true, bills: true });
   return (date) => {
-    const out = eventsOn(allEvents, date).map((e) => ({ type: 'event', id: `${e.id}`, ev: e, title: e.title, icon: kindOf(e.kind).icon, color: kindOf(e.kind).color, time: timeRange(e), years: yearsSince(e, date) }));
+    const out = eventsOn(allEvents, date).map((e) => ({ type: 'event', id: `${e.id}`, ev: e, title: e.title, icon: evIcon(e, custom), color: evColor(e, custom), time: timeRange(e), years: yearsSince(e, date) }));
     if (layers.trips)
       trips
         .filter((t) => t.from && t.from <= date && (t.to || t.from) >= date)
@@ -227,21 +228,37 @@ const DEFAULTS = {
   anniversary: { allDay: true, repeat: 'yearly', reminders: [0, 1440], countYears: true },
 };
 
-function EventSheet({ ev, date, onClose }) {
-  const { ctx, partner } = useApp();
+export function EventSheet({ ev, date, preset, onClose }) {
+  const { ctx, partner, household } = useApp();
+  const custom = household?.eventKinds || [];
+  const [newKind, setNewKind] = useState(null);
   const confirm = useConfirm();
   const isNew = !ev;
   const [v, setVals] = useState(() =>
     ev
       ? { ...ev, reminders: ev.reminders || [] }
-      : { title: '', kind: 'event', date, endDate: '', allDay: false, time: '10:00', endTime: '11:00', repeat: 'none', until: '', reminders: [30], notify: 'both', private: false, countYears: false, location: '', notes: '' }
+      : { title: '', kind: 'event', date, endDate: '', allDay: false, time: '10:00', endTime: '11:00', repeat: 'none', until: '', reminders: [30], notify: 'both', private: false, countYears: false, location: '', notes: '', link: '', ...(preset || {}) }
   );
   const set = (k) => (e) => setVals((p) => ({ ...p, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e }));
-  const setKind = (k) =>
+  const setKind = (k) => {
+    if (k === '__new') return setNewKind({ el: '', icon: '⭐', color: KIND_COLORS[(custom.length + 7) % KIND_COLORS.length] });
+    const ck = custom.find((c) => c.id === k);
     setVals((p) => {
       const d = isNew && DEFAULTS[k] ? DEFAULTS[k] : {};
-      return { ...p, kind: k, ...d };
+      return { ...p, kind: k, icon: ck ? ck.icon : null, color: ck ? ck.color : null, ...d };
     });
+  };
+  const createKind = () => {
+    const el = newKind.el.trim();
+    if (!el) return setNewKind(null);
+    const id = `c${Date.now().toString(36)}`;
+    saveEventKinds(ctx, [...custom, { id, el, icon: newKind.icon, color: newKind.color }]);
+    setVals((p) => ({ ...p, kind: id, icon: newKind.icon, color: newKind.color }));
+    setNewKind(null);
+  };
+  const removeKind = async (k) => {
+    if (await confirm({ title: __tt('Delete category {0}?', [k.el]), message: __t('Events already in it stay as they are.'), danger: true, confirmLabel: __t('Delete') })) saveEventKinds(ctx, custom.filter((c) => c.id !== k.id));
+  };
   const toggleRem = (min) => setVals((p) => ({ ...p, reminders: p.reminders.includes(min) ? p.reminders.filter((x) => x !== min) : [...p.reminders, min] }));
   const remOptions = v.allDay ? [{ min: 0, el: 'Το πρωί (09:00)' }, ...REMINDERS.filter((r) => r.min >= 1440)] : REMINDERS;
   const valid = v.title.trim() && v.date;
@@ -287,7 +304,42 @@ function EventSheet({ ev, date, onClose }) {
     >
       <div className="event-form">
         <input className="event-title" value={v.title} onChange={set('title')} placeholder={__t('Title, e.g. Γενέθλια Μαρίας')} autoFocus={isNew} aria-label="Title" />
-        <Chips options={EVENT_KINDS.map((k) => ({ id: k.id, label: k.el, icon: k.icon }))} value={v.kind} onChange={setKind} className="wrap" />
+        <Chips options={[...EVENT_KINDS, ...custom].map((k) => ({ id: k.id, label: k.el, icon: k.icon })).concat([{ id: '__new', label: __t('New category'), icon: '➕' }])} value={v.kind} onChange={setKind} className="wrap" />
+        {custom.some((c) => c.id === v.kind) && (
+          <button type="button" className="link small danger-text" onClick={() => removeKind(custom.find((c) => c.id === v.kind))}>
+            {__t('Delete this category')}
+          </button>
+        )}
+        {newKind && (
+          <div className="kind-new card">
+            <div className="event-row">
+              <span className="kind-preview" style={{ background: newKind.color }}>
+                {newKind.icon}
+              </span>
+              <input className="grow" value={newKind.el} onChange={(e) => setNewKind({ ...newKind, el: e.target.value })} placeholder={__t('Category name, e.g. Γυμναστική')} autoFocus aria-label="Category name" />
+            </div>
+            <div className="icon-grid inline">
+              {KIND_ICONS.map((ic) => (
+                <button type="button" key={ic} className={`icon-choice ${newKind.icon === ic ? 'active' : ''}`} onClick={() => setNewKind({ ...newKind, icon: ic })}>
+                  {ic}
+                </button>
+              ))}
+            </div>
+            <div className="color-row">
+              {KIND_COLORS.map((c) => (
+                <button type="button" key={c} className={`color-dot ${newKind.color === c ? 'active' : ''}`} style={{ background: c }} onClick={() => setNewKind({ ...newKind, color: c })} aria-label={c} />
+              ))}
+            </div>
+            <div className="event-row">
+              <button type="button" className="btn ghost" onClick={() => setNewKind(null)}>
+                {__t('Cancel')}
+              </button>
+              <button type="button" className="btn primary" onClick={createKind} disabled={!newKind.el.trim()}>
+                {__t('Add category')}
+              </button>
+            </div>
+          </div>
+        )}
         <Toggle label="All day" checked={v.allDay} onChange={(c) => setVals((p) => ({ ...p, allDay: c, reminders: c ? [0] : [30] }))} />
         <div className="event-row">
           <Field label="Date">
@@ -371,6 +423,11 @@ function EventSheet({ ev, date, onClose }) {
         <Field label="Notes">
           <textarea rows={2} value={v.notes || ''} onChange={set('notes')} />
         </Field>
+        {v.link && (
+          <a className="btn small" href={v.link} target="_blank" rel="noopener noreferrer">
+            🔗 {__t('Open link')}
+          </a>
+        )}
         {!isNew && v.reminders.length > 0 && <p className="muted small">{v.reminders.map(reminderText).join(' · ')}</p>}
       </div>
     </Sheet>

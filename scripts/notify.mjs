@@ -53,9 +53,11 @@ function localParts(tz) {
   return { today, tomorrow, hour: Number(parts.hour) };
 }
 
-const dueText = (due, today, tomorrow) => (!due ? '' : due === today ? 'today' : due === tomorrow ? 'tomorrow' : due < today ? `since ${due}` : `on ${due}`);
+const dmy = (d) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+const dueText = (due, today, tomorrow) => (!due ? '' : due === today ? 'σήμερα' : due === tomorrow ? 'αύριο' : due < today ? `από ${dmy(due)}` : `στις ${dmy(due)}`);
 
 let sent = 0;
+let VERBOSE = false;
 
 async function sendTo(member, kind, payload) {
   const prefs = { ...DEFAULT_PREFS, ...(member.prefs || {}) };
@@ -95,6 +97,24 @@ async function processHousehold(hSnap) {
   const daytime = hour >= 8 && hour < 21;
   const awake = hour >= 7 && hour < 23;
   const members = Object.fromEntries(await Promise.all((h.members || []).map(async (uid) => [uid, await loadMember(uid, h.memberInfo?.[uid])])));
+  if (VERBOSE) console.log(`members: ${Object.values(members).map((m, i) => `#${i + 1} devices=${m.subs.length} enabled=${m.prefs?.enabled !== false}`).join(', ')}`);
+  for (const m of Object.values(members)) {
+    const t = m.data.testPushAt?.toMillis?.() || 0;
+    const done = m.data.testPushDone?.toMillis?.() || 0;
+    if (t > done && Date.now() - t < 6 * 3600 * 1000) {
+      const before = sent;
+      for (const sub of m.subs) {
+        try {
+          if (!DRY_RUN) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify({ title: '✅ Οι ειδοποιήσεις δουλεύουν', body: 'Αυτή είναι η δοκιμαστική ειδοποίηση του TikTik.', tag: 'test', url: `${APP_URL || '.'}/#/settings` }), { TTL: 3600 });
+          sent += 1;
+        } catch (err) {
+          if (err.statusCode === 404 || err.statusCode === 410) await sub.ref.delete();
+          else console.error('test push failed', err.statusCode);
+        }
+      }
+      if (!DRY_RUN) await m.ref.set({ testPushDone: new Date(), testPushResult: { devices: m.subs.length, delivered: sent - before, at: new Date() } }, { merge: true });
+    }
+  }
   for (const m of Object.values(members)) {
     try {
       await processAthens(m, today, tomorrow, hour);
@@ -132,8 +152,8 @@ async function processHousehold(hSnap) {
       if (Date.now() - created < ASSIGN_WINDOW_MS) {
         for (const m of targets.filter((m) => m.uid !== by && (c.assignees || []).includes(m.uid))) {
           await sendTo(m, 'newAssignments', {
-            title: 'New chore for you',
-            body: `${members[by]?.name || 'Your partner'} assigned you: ${c.task}${due ? ` (due ${due})` : ''}`,
+            title: '🧹 Νέα δουλειά για σένα',
+            body: `${members[by]?.name || 'Ο/Η σύντροφός σου'}: ${c.task}${due ? ` (${due})` : ''}`,
             tag: `assign-${doc.id}`,
           });
         }
@@ -144,18 +164,18 @@ async function processHousehold(hSnap) {
     if (daytime && c.dueDate) {
       if (c.dueDate < today) {
         if (!n.overdue) {
-          for (const m of targets) await sendTo(m, 'overdue', { title: 'Overdue chore', body: `${c.task} was due ${due}.`, tag: `chore-${doc.id}` });
+          for (const m of targets) await sendTo(m, 'overdue', { title: '⚠️ Καθυστερημένη δουλειά', body: `${c.task} — έπρεπε ${due}`, tag: `chore-${doc.id}` });
           updates['notified.overdue'] = true;
           updates['notified.dueSoon'] = true;
           updates['notified.recurring'] = true;
         }
       } else if (c.dueDate <= tomorrow) {
         if (c.generated && !n.recurring) {
-          for (const m of targets) await sendTo(m, 'recurring', { title: 'Recurring chore is back', body: `${c.task} is due ${due}.`, tag: `chore-${doc.id}` });
+          for (const m of targets) await sendTo(m, 'recurring', { title: '🔁 Ξανά η ώρα για', body: `${c.task} — ${due}`, tag: `chore-${doc.id}` });
           updates['notified.recurring'] = true;
           updates['notified.dueSoon'] = true;
         } else if (!n.dueSoon) {
-          for (const m of targets) await sendTo(m, 'dueSoon', { title: `Due ${due}`, body: c.task, tag: `chore-${doc.id}` });
+          for (const m of targets) await sendTo(m, 'dueSoon', { title: `🧹 Δουλειά για ${due}`, body: c.task, tag: `chore-${doc.id}` });
           updates['notified.dueSoon'] = true;
         }
       }
@@ -277,7 +297,7 @@ async function remindEvents(snap, targetsFor, tz, today) {
       const yrs = yearsSince(ev, r.occ);
       for (const m of targets) {
         await sendTo(m, 'calendar', {
-          title: `${kindOf(ev.kind).icon} ${ev.title}${yrs ? ` · ${yrs} ${yrs === 1 ? 'χρόνος' : 'χρόνια'}` : ''}`,
+          title: `${ev.icon || kindOf(ev.kind).icon} ${ev.title}${yrs ? ` · ${yrs} ${yrs === 1 ? 'χρόνος' : 'χρόνια'}` : ''}`,
           body: eventBody(ev, r, today),
           tag: `ev-${ev.id}-${r.occ}`.slice(0, 60),
           route: 'calendar',
@@ -340,13 +360,26 @@ async function processPlants(hSnap, members, today, hour) {
   }
 }
 
-const households = await db.collection('households').get();
-for (const h of households.docs) {
-  try {
-    await processHousehold(h);
-  } catch (err) {
-    console.error(`household ${h.id} failed`, err);
+const LOOP_MS = Number(process.env.LOOP_MINUTES || 0) * 60000;
+const STEP_MS = Number(process.env.LOOP_STEP_MINUTES || 5) * 60000;
+const VERBOSE_ENV = process.env.VERBOSE === '1';
+const started = Date.now();
+let pass = 0;
+while (true) {
+  pass += 1;
+  VERBOSE = VERBOSE_ENV && pass === 1;
+  const before = sent;
+  const households = await db.collection('households').get();
+  for (const h of households.docs) {
+    try {
+      await processHousehold(h);
+    } catch (err) {
+      console.error(`household ${h.id} failed`, err);
+    }
   }
+  console.log(`Pass ${pass}: checked ${households.size} household(s), sent ${sent - before} notification(s).`);
+  const next = started + pass * STEP_MS;
+  if (!LOOP_MS || next - started >= LOOP_MS) break;
+  await new Promise((r) => setTimeout(r, Math.max(1000, next - Date.now())));
 }
-console.log(`Checked ${households.size} household(s), sent ${sent} notification(s).`);
 process.exit(0);

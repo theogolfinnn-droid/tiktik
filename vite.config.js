@@ -6,6 +6,15 @@ import i18nPlugin from './i18n-babel.cjs';
 export default defineConfig({
   base: process.env.BASE_PATH || './',
   plugins: [
+    {
+      name: 'section-manifest',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        for (const f of Object.values(bundle)) {
+          if (f.type === 'asset' && f.fileName.endsWith('.html') && String(f.source).includes('name="tiktik-app"')) f.source = String(f.source).replace(/<link rel="manifest" href="\.\/manifest\.webmanifest">/, '');
+        }
+      },
+    },
     react({ babel: { plugins: [i18nPlugin] } }),
     VitePWA({
       strategies: 'injectManifest',
@@ -21,6 +30,7 @@ export default defineConfig({
         background_color: '#f6f7f9',
         display: 'standalone',
         orientation: 'portrait',
+        id: './',
         start_url: './#/today',
         scope: './',
         shortcuts: [
@@ -42,6 +52,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {
+      input: Object.fromEntries(['index', 'shopping', 'home', 'together', 'calendar', 'athens', 'me'].map((n) => [n, `${n}.html`])),
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';
