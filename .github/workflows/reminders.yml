@@ -5,10 +5,14 @@ on:
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
 jobs:
   notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,4 +29,7 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_PUBLIC_KEY: BO9-jL7s2cl-WoHr4DAbCmKc-6t5D2S-IEUPbSBINMS3AjSnf4wLO_tgmdwAQLTCzCPQLGSW8coFHu19vM8CiR0
           VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
+          LOOP_MINUTES: 35
+          LOOP_STEP_MINUTES: 5
+          VERBOSE: 1
           APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
