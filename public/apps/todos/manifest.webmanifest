@@ -1,8 +1,8 @@
 {
  "id": "./",
- "name": "TikTik Να κάνω",
- "short_name": "Να κάνω",
- "description": "TikTik · Να κάνω",
+ "name": "TikTik To do",
+ "short_name": "To do",
+ "description": "TikTik · To do",
  "start_url": "./#/mylist",
  "scope": "./",
  "display": "standalone",

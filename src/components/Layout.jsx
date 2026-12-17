@@ -93,7 +93,7 @@ export const APPS = {
   wheel: { name: 'Τροχός', routes: ['wheel'], section: 'together', kind: 'sub' },
   owed: { name: 'Χρωστούμενα', routes: ['owed'], section: 'together', kind: 'sub' },
   mylist: { name: 'Η λίστα μου', routes: ['mylist'], section: 'me', kind: 'sub' },
-  todos: { name: 'Να κάνω', routes: ['mylist'], section: 'me', kind: 'sub', view: 'todo' },
+  todos: { name: 'To do', routes: ['mylist'], section: 'me', kind: 'sub', view: 'todo' },
   notes: { name: 'Σημειώσεις', routes: ['mylist'], section: 'me', kind: 'sub', view: 'notes' },
   schedule: { name: 'Πρόγραμμα', routes: ['schedule'], section: 'me', kind: 'sub' },
 };

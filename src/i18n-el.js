@@ -395,7 +395,7 @@ export default {
   To: 'Σε',
   'To Shopping': 'Στα ψώνια',
   'To do': 'Τι',
-  'To-do': 'Να κάνω',
+  'To-do': 'To do',
   Today: 'Σήμερα',
   Together: 'Μαζί',
   Tomorrow: 'Αύριο',
