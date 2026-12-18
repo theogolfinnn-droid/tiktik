@@ -55,7 +55,7 @@ export default function MyList() {
 }
 
 function Todos() {
-  const { todos, uid } = useApp();
+  const { todos, uid, ctx } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
   const [text, setText] = useState('');
@@ -83,12 +83,12 @@ function Todos() {
   };
 
   const complete = (t) => {
-    updateTodo(uid, t, { done: true });
-    toast(`${t.title} done`, { action: { label: 'Undo', onClick: () => updateTodo(uid, t, { done: false }) } });
+    updateTodo(uid, t, { done: true }, ctx);
+    toast(`${t.title} done`, { action: { label: 'Undo', onClick: () => updateTodo(uid, t, { done: false }, ctx) } });
   };
 
   const clearDone = async () => {
-    if (await confirm({ title: done.length === 1 ? 'Clear 1 finished item?' : `Clear ${done.length} finished items?`, confirmLabel: 'Clear', danger: true })) deleteTodos(uid, done);
+    if (await confirm({ title: done.length === 1 ? 'Clear 1 finished item?' : `Clear ${done.length} finished items?`, confirmLabel: 'Clear', danger: true })) deleteTodos(uid, done, ctx);
   };
 
   return (
@@ -114,6 +114,7 @@ function Todos() {
                   {(due || t.notes) && (
                     <div className="row-meta">
                       {due && <span className={`tag ${due.tone}`}>{due.text}</span>}
+                      {t.shared && t.dueDate && <span className="tag">👫</span>}
                       {t.notes && <span className="row-note">{t.notes}</span>}
                     </div>
                   )}
@@ -141,7 +142,7 @@ function Todos() {
             <ul className="list">
               {done.map((t) => (
                 <li key={t.id} className="row done" onClick={() => setEdit(t)}>
-                  <CheckButton checked onClick={() => updateTodo(uid, t, { done: false })} label={`Restore ${t.title}`} />
+                  <CheckButton checked onClick={() => updateTodo(uid, t, { done: false }, ctx)} label={`Restore ${t.title}`} />
                   <div className="row-main">
                     <div className="row-title strike">{t.title}</div>
                   </div>
@@ -247,18 +248,18 @@ function NoteSheet({ note, uid, onClose }) {
 }
 
 function TodoSheet({ todo, onClose }) {
-  const { uid } = useApp();
+  const { uid, ctx, partner } = useApp();
   const [v, setV] = useState({});
   const today = todayStr();
   useEffect(() => {
-    if (todo) setV({ title: todo.title, notes: todo.notes || '', dueDate: todo.dueDate || '' });
+    if (todo) setV({ title: todo.title, notes: todo.notes || '', dueDate: todo.dueDate || '', shared: !!todo.shared });
   }, [todo]);
   if (!todo) return null;
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e?.target ? e.target.value : e }));
   const save = (e) => {
     e?.preventDefault();
     if (!v.title?.trim()) return;
-    updateTodo(uid, todo, v);
+    updateTodo(uid, todo, v, ctx);
     onClose();
   };
   const quick = [
@@ -277,7 +278,7 @@ function TodoSheet({ todo, onClose }) {
           <button
             className="btn ghost danger-text"
             onClick={() => {
-              deleteTodos(uid, [todo]);
+              deleteTodos(uid, [todo], ctx);
               onClose();
             }}
           >
@@ -290,7 +291,7 @@ function TodoSheet({ todo, onClose }) {
       }
     >
       <form className="form" onSubmit={save}>
-        <Field label="To do">
+        <Field label="What">
           <input value={v.title || ''} onChange={set('title')} />
         </Field>
         <div className="field">
@@ -304,6 +305,19 @@ function TodoSheet({ todo, onClose }) {
           </div>
           <input type="date" value={v.dueDate || ''} onChange={set('dueDate')} aria-label="Date" />
         </div>
+        {v.dueDate && ctx && partner && (
+          <div className="field">
+            <span className="field-label">Who sees it in the calendar</span>
+            <div className="store-picker">
+              <button type="button" className={`chip ${!v.shared ? 'active' : ''}`} onClick={() => set('shared')(false)}>
+                🙋 Only me
+              </button>
+              <button type="button" className={`chip ${v.shared ? 'active' : ''}`} onClick={() => set('shared')(true)}>
+                👫 Both of us
+              </button>
+            </div>
+          </div>
+        )}
         <Field label="Notes">
           <textarea rows={3} value={v.notes || ''} onChange={set('notes')} placeholder="Optional" />
         </Field>

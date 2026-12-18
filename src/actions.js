@@ -400,19 +400,56 @@ export function addTodo(uid, v) {
   return r.id;
 }
 
-export function updateTodo(uid, todo, changes) {
+export function updateTodo(uid, todo, changes, ctx) {
   const c = { ...changes };
   if ('title' in c) c.title = String(c.title).trim();
   if ('notes' in c) c.notes = String(c.notes || '').trim() || null;
   if ('dueDate' in c) c.dueDate = c.dueDate || null;
   if ('done' in c) c.doneAt = c.done ? now() : null;
+  if ('shared' in c) c.shared = !!c.shared;
   track(updateDoc(doc(db, 'users', uid, 'todos', todo.id), c), errorHandler);
+  if (ctx && (todo.shared || c.shared)) syncTodoEvent(ctx, { ...todo, ...c });
 }
 
-export function deleteTodos(uid, todos) {
+export function deleteTodos(uid, todos, ctx) {
   const b = writeBatch(db);
-  todos.forEach((t) => b.delete(doc(db, 'users', uid, 'todos', t.id)));
+  todos.forEach((t) => {
+    b.delete(doc(db, 'users', uid, 'todos', t.id));
+    if (ctx && t.shared) b.delete(ref(ctx, 'events', `todo_${ctx.uid}_${t.id}`));
+  });
   track(b.commit(), errorHandler);
+}
+
+function syncTodoEvent(ctx, t) {
+  const r = ref(ctx, 'events', `todo_${ctx.uid}_${t.id}`);
+  if (!t.shared || !t.dueDate || t.done) return track(deleteDoc(r), errorHandler);
+  track(
+    setDoc(r, {
+      title: t.title,
+      kind: 'other',
+      icon: '☑️',
+      color: '#475569',
+      date: t.dueDate,
+      endDate: null,
+      allDay: true,
+      time: null,
+      endTime: null,
+      repeat: 'none',
+      until: null,
+      reminders: [],
+      notify: 'both',
+      private: false,
+      countYears: false,
+      location: null,
+      link: null,
+      notes: t.notes || null,
+      auto: 'todo',
+      createdBy: ctx.uid,
+      createdAt: now(),
+      sent: {},
+    }),
+    errorHandler
+  );
 }
 
 export const DEFAULT_TOGETHER = [

@@ -37,7 +37,7 @@ export function useCalendarItems() {
         .filter((b) => b.kind === 'booking' && b.date === date && b.type !== 'hotel')
         .forEach((b) => out.push({ type: 'trip', id: `k${b.id}`, title: b.title, icon: b.type === 'train' ? '🚆' : b.type === 'bus' ? '🚌' : b.type === 'car' ? '🚗' : b.type === 'ticket' ? '🎟' : '✈️', color: '#059669', time: b.time || null }));
     if (layers.bills) bills.filter((b) => !b.paid && b.due === date).forEach((b) => out.push({ type: 'bill', id: `b${b.id}`, title: `${b.name} · €${(b.amount || 0).toFixed(2)}`, icon: '💶', color: '#d97706' }));
-    if (layers.todos) (todos || []).filter((t) => !t.done && t.dueDate === date).forEach((t) => out.push({ type: 'todo', id: `d${t.id}`, title: t.title, icon: '☑️', color: '#475569' }));
+    if (layers.todos) (todos || []).filter((t) => !t.done && !t.shared && t.dueDate === date).forEach((t) => out.push({ type: 'todo', id: `d${t.id}`, title: t.title, icon: '☑️', color: '#475569' }));
     if (layers.chores) chores.filter((c) => !c.completed && c.dueDate === date).forEach((c) => out.push({ type: 'chore', id: `c${c.id}`, title: c.task, icon: '🧹', color: '#64748b' }));
     return out;
   };
