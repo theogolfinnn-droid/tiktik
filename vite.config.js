@@ -33,6 +33,7 @@ export default defineConfig({
         orientation: 'portrait',
         id: '../../',
         start_url: './apps/main/#/today',
+        share_target: { action: './apps/main/share-target', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['image/*', 'application/pdf'] }] } },
         scope: './apps/main/',
         shortcuts: [
           { name: 'Shopping', short_name: 'Shopping', url: './apps/main/#/shopping', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },

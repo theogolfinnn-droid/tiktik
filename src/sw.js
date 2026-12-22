@@ -8,6 +8,29 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST, { ignoreURLParametersMatching: [/.*/] });
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 
+self.addEventListener('fetch', (event) => {
+  const u = new URL(event.request.url);
+  if (event.request.method !== 'POST' || !u.pathname.endsWith('/share-target')) return;
+  event.respondWith(
+    (async () => {
+      const dir = u.pathname.replace(/share-target$/, '');
+      try {
+        const form = await event.request.formData();
+        const cache = await caches.open('tiktik-share');
+        for (const k of await cache.keys()) await cache.delete(k);
+        const text = [form.get('title'), form.get('text'), form.get('url')].filter(Boolean).join('\n');
+        if (text) await cache.put(new Request(`${dir}shared-text`), new Response(text));
+        let i = 0;
+        for (const f of form.getAll('files')) {
+          if (typeof f === 'string') continue;
+          await cache.put(new Request(`${dir}shared-file-${i++}`), new Response(f, { headers: { 'content-type': f.type, 'x-name': encodeURIComponent(f.name || 'file') } }));
+        }
+      } catch {}
+      return Response.redirect(`${dir}#/trips?share=1`, 303);
+    })()
+  );
+});
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {

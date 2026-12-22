@@ -140,7 +140,7 @@ async function callGemini(env, model, system, text, cfg, opts = {}) {
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text }] }],
+        contents: [{ role: 'user', parts: opts.parts ? [...opts.parts, { text }] : [{ text }] }],
         generationConfig: { responseMimeType: 'application/json', ...cfg, ...(thinking ? { thinkingConfig: thinking } : {}) },
       }),
     });
@@ -703,6 +703,40 @@ async function refreshAthens(env, part = 'all') {
   return { ...next, feed };
 }
 
+const TRIP_RULES = `Είσαι βοηθός που διαβάζει email/επιβεβαιώσεις κρατήσεων ταξιδιού (κείμενο, screenshots, PDF) και βγάζει καταχωρήσεις για μια εφαρμογή ταξιδιών.
+Επέστρεψε ΜΟΝΟ JSON: {"items":[...],"newTrips":[...]}.
+Κάθε item: {"type":"flight|train|bus|hotel|car|ticket|other","title":"σύντομος τίτλος στα ελληνικά, π.χ. «Θεσσαλονίκη → Βουκουρέστι», «Vila Ada», «Μουσείο Πράδο»","date":"YYYY-MM-DD (αναχώρηση/check-in/ημέρα)","time":"HH:MM ή null (ώρα αναχώρησης/έναρξης, τοπική όπως γράφει)","endDate":"YYYY-MM-DD ή null (check-out, επιστροφή ενοικίασης)","ref":"κωδικός κράτησης/πτήσης ή null","cost":αριθμός σε ευρώ ή null,"link":"URL της κράτησης αν φαίνεται ή null","notes":"σύντομες χρήσιμες λεπτομέρειες στα ελληνικά: εταιρεία, αριθμός πτήσης, ώρα άφιξης, διεύθυνση, ώρες check-in/out, αποσκευές, όροι ακύρωσης","sources":[δείκτες αρχείων 0,1,... από τα οποία προέκυψε],"tripId":"id υπάρχοντος ταξιδιού που ταιριάζει στις ημερομηνίες ή null","newTrip":"κλειδί από newTrips αν δεν ταιριάζει κανένα υπάρχον, αλλιώς null"}.
+Κανόνες:
+- Κάθε σκέλος πτήσης ξεχωριστό item (πήγαινε και επιστροφή = 2). Ανταπόκριση με ίδια κράτηση: ένα item ανά πτήση.
+- Διαμονή (ξενοδοχείο, Airbnb, Booking): ένα item type hotel με date=check-in και endDate=check-out.
+- Εισιτήρια μουσείων/συναυλιών/εκδρομών/δραστηριοτήτων: type ticket. Ενοικίαση αυτοκινήτου: car (date παραλαβή, endDate επιστροφή).
+- Αν πολλά screenshots δείχνουν την ίδια κράτηση, βγάλε ΕΝΑ item με όλα τα sources.
+- Μην επινοείς στοιχεία. Μην γράφεις PIN, κωδικούς πρόσβασης, στοιχεία κάρτας ή διαβατηρίου.
+- Το cost είναι το συνολικό ποσό της κράτησης για αυτό το item, μετατρεμμένο σε ευρώ μόνο αν το γράφει σε ευρώ, αλλιώς null και γράψε το ποσό με το νόμισμα στις notes.
+- newTrips: [{"key":"t1","name":"π.χ. «Βουκουρέστι & Κισινάου»","emoji":"σημαία προορισμού","from":"YYYY-MM-DD","to":"YYYY-MM-DD"}] μόνο για items που δεν πέφτουν σε υπάρχον ταξίδι (ημερομηνίες εντός ή έως 2 μέρες πριν/μετά). Ομαδοποίησε κοντινές ημερομηνίες στο ίδιο νέο ταξίδι.
+- Αν δεν βρεις καμία κράτηση: {"items":[],"newTrips":[],"error":"no_booking"}.`;
+
+async function importTrips(env, body) {
+  const files = (body.files || []).slice(0, 12).filter((f) => /^(image\/(png|jpeg|webp|heic|heif)|application\/pdf)$/.test(f.mime) && typeof f.data === 'string');
+  const text = String(body.text || '').slice(0, 60000);
+  if (!files.length && !text.trim()) return { status: 400, data: { error: 'empty' } };
+  const trips = (body.trips || []).slice(0, 40).map((t) => `${t.id}: ${t.name} (${t.from || '?'} – ${t.to || '?'})`).join('\n');
+  const parts = files.map((f) => ({ inline_data: { mime_type: f.mime, data: f.data } }));
+  const prompt = `Σήμερα: ${body.today || ''}\nΥπάρχοντα ταξίδια:\n${trips || '(κανένα)'}\nΑρχεία: ${files.length} (δείκτες 0–${Math.max(0, files.length - 1)})\n\nΚείμενο:\n${text || '(μόνο αρχεία)'}`;
+  const cfg = { temperature: 0.1, maxOutputTokens: 8000 };
+  let res = await callGemini(env, env.MODEL || MODEL, TRIP_RULES, prompt, cfg, { deadlineMs: 55000, tries: 2, parts });
+  if (!res.ok && res.status !== 400) res = await callGemini(env, env.LIST_MODEL || LIST_MODEL, TRIP_RULES, prompt, cfg, { deadlineMs: 45000, tries: 2, parts });
+  if (!res.ok) return { status: 502, data: { error: res.status === 429 ? 'quota' : res.status >= 500 ? 'busy' : 'ai_failed', status: res.status } };
+  const data = await res.json();
+  const out = (data.candidates?.[0]?.content?.parts || []).map((p) => (p.thought ? '' : p.text || '')).join('');
+  try {
+    const r = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+    return { status: 200, data: { items: Array.isArray(r.items) ? r.items : [], newTrips: Array.isArray(r.newTrips) ? r.newTrips : [], error: r.error || null } };
+  } catch {
+    return { status: 502, data: { error: 'parse_failed' } };
+  }
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
@@ -747,6 +781,10 @@ export default {
       body = await request.json();
     } catch {
       return reply({ error: 'bad_request' }, 400, origin);
+    }
+    if (path === '/trips/import') {
+      const r = await importTrips(env, body);
+      return reply(r.data, r.status, origin);
     }
     const input = String(body.input || '').slice(0, 50000);
     const stores = (body.stores || []).map((s) => String(s)).slice(0, 50);

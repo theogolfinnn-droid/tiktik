@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ExternalLink, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../store';
 import { addDebt, addTrip, addTripItem, addTripItems, deleteTrip, deleteTripItem, updateTrip, updateTripItem } from '../actions';
 import { Avatar, Chips, CheckButton, Empty, Field, Segmented, Sheet, useConfirm, useToast } from '../components/ui';
 import { todayStr } from '../lib/dates';
 import { addDays, daysBetween } from '../lib/calendar';
+import { BOOKING_TYPES } from '../lib/trips';
+import TripImport, { Attachments, takeSharedFiles } from './TripImport';
 
 const SEL_KEY = 'tiktik-trip';
 const TAB_KEY = 'tiktik-trip-tab';
@@ -14,15 +16,7 @@ const dShort = (s) => (s ? dfmt.format(new Date(`${s}T12:00:00`)) : '');
 const dRange = (a, b) => (a ? `${sfmt.format(new Date(`${a}T12:00:00`))}${b && b !== a ? ` – ${sfmt.format(new Date(`${b}T12:00:00`))}` : ''}` : '');
 const euro = (n) => `€${(Number(n) || 0).toFixed(2)}`;
 
-export const BOOKING_TYPES = [
-  { id: 'flight', icon: '✈️', el: 'Πτήση' },
-  { id: 'train', icon: '🚆', el: 'Τρένο' },
-  { id: 'bus', icon: '🚌', el: 'Λεωφορείο' },
-  { id: 'hotel', icon: '🏨', el: 'Διαμονή' },
-  { id: 'car', icon: '🚗', el: 'Αυτοκίνητο' },
-  { id: 'ticket', icon: '🎟', el: 'Εισιτήριο' },
-  { id: 'other', icon: '📎', el: 'Άλλο' },
-];
+export { BOOKING_TYPES };
 const btype = (id) => BOOKING_TYPES.find((b) => b.id === id) || BOOKING_TYPES[6];
 
 const PACKING_BASICS = ['Διαβατήριο / ταυτότητα', 'Κάρτες & λίγα μετρητά', 'Φορτιστές', 'Power bank', 'Αντάπτορας πρίζας', 'Ακουστικά', 'Φάρμακα', 'Οδοντόβουρτσα & οδοντόκρεμα', 'Νεσεσέρ', 'Αντηλιακό', 'Γυαλιά ηλίου', 'Άνετα παπούτσια', 'Εσώρουχα & κάλτσες', 'Πιτζάμες', 'Ζακέτα / μπουφάν', 'Ομπρέλα'];
@@ -68,8 +62,16 @@ export default function Trips() {
   const { trips, tripItems } = useApp();
   const [sel, setSel] = useState(() => read(SEL_KEY, null));
   const [form, setForm] = useState(null);
+  const [imp, setImp] = useState(null);
   const today = todayStr();
   const trip = trips.find((t) => t.id === sel);
+  useEffect(() => {
+    if (!/[?&]share=1/.test(window.location.hash)) return;
+    window.history.replaceState(null, '', window.location.hash.replace(/[?&]share=1/, ''));
+    takeSharedFiles().then((shared) => {
+      if (shared.files.length || shared.text) setImp(shared);
+    });
+  }, []);
   const choose = (id) => {
     setSel(id);
     try {
@@ -78,7 +80,15 @@ export default function Trips() {
     } catch {}
   };
 
-  if (trip) return <TripDetail trip={trip} items={tripItems.filter((i) => i.tripId === trip.id)} onBack={() => choose(null)} />;
+  const importer = imp && <TripImport initial={imp} onClose={() => setImp(null)} onDone={choose} />;
+
+  if (trip)
+    return (
+      <>
+        <TripDetail trip={trip} items={tripItems.filter((i) => i.tripId === trip.id)} onBack={() => choose(null)} onImport={() => setImp({})} />
+        {importer}
+      </>
+    );
 
   const upcoming = trips.filter((t) => !t.to || t.to >= today).sort((a, b) => (a.from || '9').localeCompare(b.from || '9'));
   const past = trips.filter((t) => t.to && t.to < today).sort((a, b) => b.to.localeCompare(a.to));
@@ -88,6 +98,9 @@ export default function Trips() {
       {trips.length === 0 && (
         <Empty icon={<span style={{ fontSize: 34 }}>✈️</span>} title="Your trips" text="Day-by-day plan, bookings, packing list, places to see and shared expenses — all in one place." />
       )}
+      <button className="btn import-btn" onClick={() => setImp({})}>
+        📩 {__t('Add from email / screenshots')}
+      </button>
       <SeedButtons show={trips.length === 0} onCreated={choose} />
       {upcoming.map((t) => (
         <TripCard key={t.id} t={t} today={today} onOpen={() => choose(t.id)} items={tripItems.filter((i) => i.tripId === t.id)} />
@@ -100,6 +113,7 @@ export default function Trips() {
         <Plus size={26} />
       </button>
       {form && <TripForm onClose={() => setForm(null)} onCreated={choose} />}
+      {importer}
     </div>
   );
 }
@@ -208,7 +222,7 @@ const TABS = [
   { id: 'expense', label: 'Expenses' },
 ];
 
-function TripDetail({ trip, items, onBack }) {
+function TripDetail({ trip, items, onBack, onImport }) {
   const [tab, setTabState] = useState(() => read(TAB_KEY, 'plan'));
   const [edit, setEdit] = useState(false);
   const [itemSheet, setItemSheet] = useState(null);
@@ -243,7 +257,7 @@ function TripDetail({ trip, items, onBack }) {
         <Chips options={TABS.map((t) => ({ id: t.id, label: __t(t.label), icon: TAB_ICONS[t.id], count: t.id !== 'plan' && of(t.id).length ? of(t.id).length : null }))} value={tab} onChange={setTab} />
       </div>
       {tab === 'plan' && <PlanTab trip={trip} items={items} open={setItemSheet} />}
-      {tab === 'booking' && <BookingTab trip={trip} list={of('booking')} open={setItemSheet} />}
+      {tab === 'booking' && <BookingTab trip={trip} list={of('booking')} open={setItemSheet} onImport={onImport} />}
       {tab === 'packing' && <PackingTab trip={trip} list={of('packing')} />}
       {tab === 'place' && <PlacesTab trip={trip} list={of('place')} open={setItemSheet} />}
       {tab === 'expense' && <ExpensesTab trip={trip} list={of('expense')} open={setItemSheet} />}
@@ -325,7 +339,7 @@ function QuickAdd({ placeholder, onAdd, withTime }) {
   );
 }
 
-function BookingTab({ list, open }) {
+function BookingTab({ list, open, onImport }) {
   const sorted = [...list].sort((a, b) => `${a.date || '9'}${a.time || ''}`.localeCompare(`${b.date || '9'}${b.time || ''}`));
   const total = list.reduce((s, b) => s + (Number(b.cost) || 0), 0);
   return (
@@ -350,6 +364,11 @@ function BookingTab({ list, open }) {
           </li>
         ))}
       </ul>
+      {onImport && (
+        <button className="btn import-btn" onClick={onImport}>
+          📩 {__t('Add from email / screenshots')}
+        </button>
+      )}
       {total > 0 && <p className="trip-total">{__tt('Bookings total: {0}', [euro(total)])}</p>}
       <button className="fab" onClick={() => open({ kind: 'booking' })} aria-label="New booking">
         <Plus size={26} />
@@ -552,7 +571,7 @@ const ITEM_FIELDS = {
 };
 
 function ItemSheet({ trip, item, kind, onClose }) {
-  const { ctx, members, uid } = useApp();
+  const { ctx, members, uid, tripItems } = useApp();
   const [v, setV] = useState(() => item || { type: 'flight', date: trip.from || '', paidBy: uid, split: 'half' });
   const isNew = !item;
   const fields = ITEM_FIELDS[kind] || [];
@@ -568,8 +587,10 @@ function ItemSheet({ trip, item, kind, onClose }) {
     else updateTripItem(ctx, item, data);
     onClose();
   };
+  const attached = item ? tripItems.filter((f) => f.kind === 'file' && f.itemId === item.id) : [];
   const remove = () => {
     deleteTripItem(ctx, item);
+    attached.forEach((f) => deleteTripItem(ctx, f));
     onClose();
   };
   const titles = { plan: 'Plan', booking: 'Booking', place: 'Place', expense: 'Expense' };
@@ -609,6 +630,7 @@ function ItemSheet({ trip, item, kind, onClose }) {
             <input type={type === 'decimal' ? 'text' : type || 'text'} inputMode={type === 'decimal' ? 'decimal' : undefined} value={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
           </Field>
         ))}
+        {kind === 'booking' && <Attachments files={attached} />}
         {kind === 'expense' && (
           <div className="event-row">
             <Field label="Paid by">
