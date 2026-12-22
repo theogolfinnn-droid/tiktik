@@ -43,11 +43,13 @@ export const evColor = (ev, custom) => ev.color || kindOf(ev.kind, custom).color
 export const KIND_ICONS = ['📌', '🎂', '💞', '🩺', '🦷', '💊', '💼', '📚', '🎓', '🥂', '🍽️', '🎉', '🎭', '🎬', '🎵', '⚽', '🏋️', '🧘', '✈️', '🚗', '🏠', '🧹', '🐶', '🐱', '👶', '👪', '💇', '💅', '🛍️', '💰', '🧾', '📞', '💻', '🎮', '⛪', '🗳️', '🌱', '⭐'];
 export const KIND_COLORS = ['#2563eb', '#db2777', '#e11d48', '#0891b2', '#4f46e5', '#d97706', '#059669', '#7c3aed', '#65a30d', '#64748b'];
 
+export const isOvernight = (ev) => !ev.allDay && !!ev.date && ev.endDate === addDays(ev.date, 1) && !!ev.endTime && ev.endTime <= '12:00';
+
 export function occursOn(ev, date) {
   const start = ev.date;
   if (!start || date < start) return false;
   if (ev.until && date > ev.until) return false;
-  const span = ev.endDate && ev.endDate > start ? daysBetween(start, ev.endDate) : 0;
+  const span = ev.endDate && ev.endDate > start && !isOvernight(ev) ? daysBetween(start, ev.endDate) : 0;
   const rep = ev.repeat || 'none';
   for (let back = 0; back <= span; back++) {
     const d = addDays(date, -back);

@@ -92,3 +92,15 @@ test('recipe scaling', () => {
   assert.deepEqual(parts.map((p) => p.text ?? p.amount).join(''), 'Προσθέτουμε 400 ml νερό για 10 λεπτά');
   assert.deepEqual(scaleIngredients([{ product: 'Ρύζι', quantity: 250, unit: 'γρ.' }, { product: 'Αλάτι', quantity: null }], 2), [{ product: 'Ρύζι', quantity: 500, unit: 'γρ.' }, { product: 'Αλάτι', quantity: null }]);
 });
+
+test('overnight events show only on their first day', async () => {
+  const { occursOn } = await import('../src/lib/calendar.js');
+  const club = { date: '2027-01-02', endDate: '2027-01-03', allDay: false, time: '23:00', endTime: '07:00' };
+  assert.equal(occursOn(club, '2027-01-02'), true);
+  assert.equal(occursOn(club, '2027-01-03'), false);
+  const trip = { date: '2027-01-02', endDate: '2027-01-03', allDay: false, time: '10:00', endTime: '18:00' };
+  assert.equal(occursOn(trip, '2027-01-03'), true);
+  const weekly = { date: '2027-01-01', endDate: '2027-01-02', allDay: false, time: '23:00', endTime: '05:00', repeat: 'weekly' };
+  assert.equal(occursOn(weekly, '2027-01-08'), true);
+  assert.equal(occursOn(weekly, '2027-01-09'), false);
+});
