@@ -497,6 +497,8 @@ export default {
   'One last step: set up your home.': 'Ένα τελευταίο βήμα: φτιάξε το σπίτι σας.',
   Food: 'Τρόφιμα',
   serving: 'μερίδα',
+  'Tickets & files': 'Εισιτήρια & αρχεία',
+  'Add screenshot or file': 'Πρόσθεσε screenshot ή αρχείο',
   '1 booking added': 'Μπήκε 1 κράτηση',
   'Could not read it. Check your connection and try again.': 'Δεν μπόρεσα να το διαβάσω. Έλεγξε τη σύνδεση και ξαναδοκίμασε.',
   'Could not read it. Try again.': 'Δεν μπόρεσα να το διαβάσω. Ξαναδοκίμασε.',

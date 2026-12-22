@@ -1,7 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ExternalLink, Search, X } from 'lucide-react';
+import { Suspense, lazy, useMemo, useState } from 'react';
+import { CalendarCheck, CalendarPlus, ExternalLink, Heart, Search, X } from 'lucide-react';
 import { useApp } from '../store';
-import { Sheet } from './ui';
+import { Sheet, useToast } from './ui';
+import { addIdea } from '../actions';
+import { athensActions, goPreset, ideaCategory } from '../lib/athens';
+
+const EventSheet = lazy(() => import('../screens/Calendar').then((m) => ({ default: m.EventSheet })));
 import { goTo } from './Layout';
 import { matches } from '../lib/format';
 
@@ -52,8 +56,10 @@ const readAthens = () => {
 const ATHENS_GROUPS = ['music', 'concerts', 'theatre', 'standup', 'cinema', 'city'];
 
 export function SearchSheet({ onClose }) {
-  const { items, chores, recipes, ideas, favorites, todos, notes, plants, allEvents, trips, bills, watch } = useApp();
+  const { items, chores, recipes, ideas, favorites, todos, notes, plants, allEvents, trips, bills, watch, ctx, togetherCats } = useApp();
+  const toast = useToast();
   const [q, setQ] = useState('');
+  const [go, setGo] = useState(null);
   const athens = useMemo(readAthens, []);
   const groups = useMemo(() => {
     if (q.trim().length < 2) return [];
@@ -73,11 +79,18 @@ export function SearchSheet({ onClose }) {
       { label: 'Notes', icon: '📝', list: notes.filter((n) => has(n.title, n.body)).map((n) => ({ id: n.id, title: n.title || String(n.body || '').slice(0, 60), route: 'mylist', intent: { tab: __t('Notes') } })) },
     ];
     if (athens) {
-      const ev = ATHENS_GROUPS.flatMap((k) => athens[k] || []).filter((e) => has(e.title, e.venue, e.place)).slice(0, 15);
-      out.push({ label: 'Athens', icon: '🎟', list: ev.map((e) => ({ id: `${e.id}-${e.title}`, title: e.title, sub: [e.venue || e.place, e.date || e.from].filter(Boolean).join(' · '), link: e.link })) });
+      const ev = ATHENS_GROUPS.flatMap((k) => (athens[k] || []).map((e) => [k, e])).filter(([, e]) => has(e.title, e.venue, e.place)).slice(0, 15);
+      out.push({ label: 'Athens', icon: '🎟', list: ev.map(([k, e]) => ({ id: `${e.id}-${e.title}`, title: e.title, sub: [e.venue || e.place, e.date || e.from].filter(Boolean).join(' · '), link: e.link, act: athensActions(k, e) })) });
     }
     return out.filter((g) => g.list.length).map((g) => ({ ...g, list: g.list.slice(0, 8) }));
   }, [q, items, chores, recipes, ideas, favorites, todos, notes, plants, allEvents, trips, bills, watch, athens]);
+
+  const saveIdea = (r) => {
+    const { v, cat, catName } = r.act.save;
+    addIdea(ctx, { ...v, categoryId: ideaCategory(togetherCats, cat, catName) });
+    toast(__tt('Saved to Together: {0}', [v.title]));
+  };
+  const inCal = (r) => allEvents.some((ev) => (r.link && ev.link === r.link) || (ev.title === r.act.go.title && (!r.act.go.date || ev.date === r.act.go.date)));
 
   const open = (r) => {
     if (r.link) return window.open(r.link, '_blank', 'noopener');
@@ -109,12 +122,41 @@ export function SearchSheet({ onClose }) {
                   <strong>{r.title}</strong>
                   {r.sub && <div className="muted small">{r.sub}</div>}
                 </div>
+                {r.act && (
+                  <>
+                    <button
+                      className={`icon-btn ${inCal(r) ? 'in-cal' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setGo(goPreset(r.act.go));
+                      }}
+                      aria-label={inCal(r) ? 'In the calendar' : "I'm going — add to calendar"}
+                    >
+                      {inCal(r) ? <CalendarCheck size={18} /> : <CalendarPlus size={18} />}
+                    </button>
+                    <button
+                      className="icon-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        saveIdea(r);
+                      }}
+                      aria-label="Save to Together"
+                    >
+                      <Heart size={18} />
+                    </button>
+                  </>
+                )}
                 {r.link && <ExternalLink size={16} className="muted" />}
               </li>
             ))}
           </ul>
         </section>
       ))}
+      {go && (
+        <Suspense fallback={null}>
+          <EventSheet preset={go} date={go.date} onClose={() => setGo(null)} />
+        </Suspense>
+      )}
     </Sheet>
   );
 }

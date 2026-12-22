@@ -174,7 +174,8 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => {
     const uid = authUser?.uid || null;
-    const allEvents = [...events, ...myEvents];
+    const eventFiles = [...events, ...myEvents].filter((e) => e.attachmentOf);
+    const allEvents = [...events, ...myEvents].filter((e) => !e.attachmentOf);
     const memberIds = household?.members || [];
     const info = household?.memberInfo || {};
     const members = memberIds.map((id, i) => ({
@@ -211,7 +212,8 @@ export function AppProvider({ children }) {
       mealPlan,
       favoriteKinds,
       plants,
-      events,
+      events: events.filter((e) => !e.attachmentOf),
+      eventFiles,
       myEvents,
       allEvents,
       trips,

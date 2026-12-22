@@ -791,30 +791,46 @@ function cleanEvent(v) {
 export function addEvent(ctx, v) {
   const data = { ...cleanEvent(v), createdBy: ctx.uid, createdAt: now(), sent: {} };
   if (data.private) {
-    track(setDoc(doc(userCol(ctx.uid, 'events')), data), errorHandler);
-    return;
+    const r = doc(userCol(ctx.uid, 'events'));
+    track(setDoc(r, data), errorHandler);
+    return { id: r.id, private: true };
   }
   const b = writeBatch(db);
-  b.set(doc(col(ctx, 'events')), data);
+  const r = doc(col(ctx, 'events'));
+  b.set(r, data);
   log(b, ctx, 'added', 'event', data.title);
   commit(b);
+  return { id: r.id, private: false };
 }
 
-export function updateEvent(ctx, ev, v) {
+const evCol = (ctx, ev) => (ev.private ? userCol(ctx.uid, 'events') : col(ctx, 'events'));
+
+export function addEventFile(ctx, ev, f) {
+  track(setDoc(doc(evCol(ctx, ev)), { attachmentOf: ev.id, name: f.name || null, mime: f.mime, data: f.data, thumb: f.thumb || null, createdBy: ctx.uid, createdAt: now() }), errorHandler);
+}
+
+export function deleteEventFile(ctx, f) {
+  track(deleteDoc(f.private ? doc(db, 'users', ctx.uid, 'events', f.id) : ref(ctx, 'events', f.id)), errorHandler);
+}
+
+export function updateEvent(ctx, ev, v, files = []) {
   const data = cleanEvent(v);
   if (!!ev.private !== data.private) {
-    deleteEvent(ctx, ev, true);
-    addEvent(ctx, v);
-    return;
+    deleteEvent(ctx, ev, true, files);
+    const moved = addEvent(ctx, v);
+    files.forEach((f) => addEventFile(ctx, moved, f));
+    return moved;
   }
   track(updateDoc(evRef(ctx, ev), { ...data, sent: {} }), errorHandler);
+  return ev;
 }
 
 export function skipEventDate(ctx, ev, date) {
   track(updateDoc(evRef(ctx, ev), { skip: arrayUnion(date) }), errorHandler);
 }
 
-export function deleteEvent(ctx, ev, silent) {
+export function deleteEvent(ctx, ev, silent, files = []) {
+  files.forEach((f) => deleteEventFile(ctx, f));
   if (ev.private) return track(deleteDoc(evRef(ctx, ev)), errorHandler);
   const b = writeBatch(db);
   b.delete(evRef(ctx, ev));

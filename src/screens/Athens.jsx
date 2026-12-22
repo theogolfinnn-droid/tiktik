@@ -8,6 +8,7 @@ import { addIdea, saveAthensWatch } from '../actions';
 import { LOCALE, addDays, todayStr } from '../lib/dates';
 import { nextFreeMuseumDays } from '../lib/museums';
 import { EventSheet } from './Calendar';
+import { goPreset } from '../lib/athens';
 
 const CACHE = 'tiktik-athens-4';
 const SEEN = 'tiktik-athens-seen';
@@ -494,15 +495,6 @@ function Row({ title, meta, sub, link, onSave, go }) {
 
 let openGo = () => {};
 
-function goPreset(g) {
-  const today = todayStr();
-  const date = g.date && g.date >= today ? g.date : today;
-  const time = /^\d{1,2}:\d{2}/.test(g.time || '') ? g.time.slice(0, 5).padStart(5, '0') : null;
-  const endIso = g.end && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(g.end) ? g.end : null;
-  const endTime = endIso ? endIso.slice(11, 16) : /^\d{1,2}:\d{2}$/.test(g.endTime || '') ? g.endTime.padStart(5, '0') : '';
-  const endDate = endIso && endIso.slice(0, 10) > date ? endIso.slice(0, 10) : '';
-  return { title: g.title, date, endDate, allDay: !time, time: time || '20:00', endTime, location: g.place || '', link: g.link || '', kind: 'social', reminders: time ? [1440, 120] : [0], notify: 'both', private: false };
-}
 
 export default function Athens() {
   const [goSheet, setGoSheet] = useState(null);

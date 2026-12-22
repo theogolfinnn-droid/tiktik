@@ -6,7 +6,8 @@ import { Avatar, Chips, CheckButton, Empty, Field, Segmented, Sheet, useConfirm,
 import { todayStr } from '../lib/dates';
 import { addDays, daysBetween } from '../lib/calendar';
 import { BOOKING_TYPES } from '../lib/trips';
-import TripImport, { Attachments, takeSharedFiles } from './TripImport';
+import TripImport, { takeSharedFiles } from './TripImport';
+import { Attachments } from '../components/Attachments';
 
 const SEL_KEY = 'tiktik-trip';
 const TAB_KEY = 'tiktik-trip-tab';

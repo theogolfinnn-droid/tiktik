@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat, Trash2, Users } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Bell, ChevronLeft, ChevronRight, Loader2, Lock, MapPin, Paperclip, Plus, Repeat, Trash2, Users } from 'lucide-react';
 import { useApp } from '../store';
-import { addEvent, deleteEvent, saveEventKinds, skipEventDate, updateEvent } from '../actions';
+import { addEvent, addEventFile, deleteEvent, deleteEventFile, saveEventKinds, skipEventDate, updateEvent } from '../actions';
+import { Attachments, prepareFile } from '../components/Attachments';
 import { Chips, Field, Segmented, Sheet, Toggle, useConfirm } from '../components/ui';
 import { todayStr } from '../lib/dates';
 import { addDays, EVENT_KINDS, eventsOn, evColor, evIcon, isoDate, KIND_COLORS, KIND_ICONS, REMINDERS, reminderText, REPEATS, timeRange, yearsSince } from '../lib/calendar';
@@ -23,11 +24,12 @@ const readJSON = (k, d) => {
 };
 
 export function useCalendarItems() {
-  const { allEvents, trips, tripItems, chores, bills, household, todos } = useApp();
+  const { allEvents, trips, tripItems, chores, bills, household, todos, eventFiles = [] } = useApp();
   const custom = household?.eventKinds || [];
+  const withFiles = new Set(eventFiles.map((f) => f.attachmentOf));
   const layers = ({ trips: true, chores: true, bills: true, todos: true, ...readJSON(LAYER_KEY, {}) });
   return (date) => {
-    const out = eventsOn(allEvents, date).map((e) => ({ type: 'event', id: `${e.id}`, ev: e, title: e.title, icon: evIcon(e, custom), color: evColor(e, custom), time: timeRange(e), years: yearsSince(e, date) }));
+    const out = eventsOn(allEvents, date).map((e) => ({ type: 'event', id: `${e.id}`, ev: e, title: withFiles.has(e.id) ? `${e.title} 📎` : e.title, icon: evIcon(e, custom), color: evColor(e, custom), time: timeRange(e), years: yearsSince(e, date) }));
     if (layers.trips)
       trips
         .filter((t) => t.from && t.from <= date && (t.to || t.from) >= date)
@@ -232,7 +234,25 @@ const DEFAULTS = {
 };
 
 export function EventSheet({ ev, date, preset, onClose }) {
-  const { ctx, partner, household } = useApp();
+  const { ctx, partner, household, eventFiles = [] } = useApp();
+  const saved = ev ? eventFiles.filter((f) => f.attachmentOf === ev.id) : [];
+  const [removed, setRemoved] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [reading, setReading] = useState(false);
+  const fileInput = useRef(null);
+  const files = [...saved.filter((f) => !removed.includes(f.id)), ...pending];
+  const addFiles = async (list) => {
+    setReading(true);
+    const ready = [];
+    for (const f of [...list].filter((x) => /^image\//.test(x.type) || x.type === 'application/pdf').slice(0, 6)) {
+      try {
+        const p = await prepareFile(f);
+        if (p.keep) ready.push({ id: `p${Date.now()}${ready.length}`, name: p.name, mime: p.mime, data: p.keep, thumb: p.thumb || null, _new: true });
+      } catch {}
+    }
+    setPending((x) => [...x, ...ready]);
+    setReading(false);
+  };
   const custom = household?.eventKinds || [];
   const [newKind, setNewKind] = useState(null);
   const confirm = useConfirm();
@@ -267,8 +287,10 @@ export function EventSheet({ ev, date, preset, onClose }) {
   const valid = v.title.trim() && v.date;
   const save = () => {
     if (!valid) return;
-    if (isNew) addEvent(ctx, v);
-    else updateEvent(ctx, ev, v);
+    const kept = saved.filter((f) => !removed.includes(f.id));
+    const target = isNew ? addEvent(ctx, v) : updateEvent(ctx, ev, v, kept);
+    saved.filter((f) => removed.includes(f.id)).forEach((f) => deleteEventFile(ctx, f));
+    if (target) pending.forEach((f) => addEventFile(ctx, target, f));
     onClose();
   };
   const remove = async () => {
@@ -280,7 +302,7 @@ export function EventSheet({ ev, date, preset, onClose }) {
       }
       if (!(await confirm({ title: __tt('Delete {0}?', [ev.title]), danger: true, confirmLabel: __t('Delete all') }))) return;
     } else if (!(await confirm({ title: __tt('Delete {0}?', [ev.title]), danger: true, confirmLabel: __t('Delete') }))) return;
-    deleteEvent(ctx, ev);
+    deleteEvent(ctx, ev, false, saved);
     onClose();
   };
 
@@ -431,6 +453,24 @@ export function EventSheet({ ev, date, preset, onClose }) {
             🔗 {__t('Open link')}
           </a>
         )}
+        <div className="field">
+          <span className="field-label">{__t('Tickets & files')}</span>
+          <Attachments files={files} onRemove={(f) => (f._new ? setPending((x) => x.filter((y) => y.id !== f.id)) : setRemoved((x) => [...x, f.id]))} />
+          <button type="button" className="btn small" onClick={() => fileInput.current?.click()} disabled={reading}>
+            {reading ? <Loader2 size={15} className="spin" /> : <Paperclip size={15} />} {__t('Add screenshot or file')}
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*,application/pdf"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files || []);
+              e.target.value = '';
+            }}
+          />
+        </div>
         {!isNew && v.reminders.length > 0 && <p className="muted small">{v.reminders.map(reminderText).join(' · ')}</p>}
       </div>
     </Sheet>

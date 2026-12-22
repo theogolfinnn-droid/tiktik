@@ -288,6 +288,7 @@ async function remindEvents(snap, targetsFor, tz, today) {
   const nowMs = Date.now();
   for (const d of snap.docs) {
     const ev = { id: d.id, ...d.data() };
+    if (ev.attachmentOf || !ev.date) continue;
     const due = dueReminders(ev, nowMs, tz).filter((r) => !ev.sent?.[r.key]);
     if (!due.length) continue;
     const targets = targetsFor(ev);
