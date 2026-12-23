@@ -124,7 +124,7 @@ export default function Wheel() {
 
       {mode === 'who' && (
         <Field label="For what? (optional)">
-          <input value={task} onChange={(e) => setTask(e.target.value)} placeholder="e.g. Πιάτα, σκουπίδια, βόλτα τον σκύλο" />
+          <input value={task} onChange={(e) => setTask(e.target.value)} placeholder="π.χ. Πιάτα, σκουπίδια, βόλτα τον σκύλο" />
         </Field>
       )}
 

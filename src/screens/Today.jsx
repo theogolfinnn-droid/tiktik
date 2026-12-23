@@ -10,7 +10,7 @@ import { confetti } from '../lib/confetti';
 import { nextFreeMuseumDays } from '../lib/museums';
 import { glassesText, plantStatus } from '../lib/plants';
 import { billVisible } from '../lib/bills';
-import { kindOf, timeRange, upcomingEvents, yearsSince, daysBetween as dBetween, addDays as addDaysToday } from '../lib/calendar';
+import { eventsOn, kindOf, timeRange, upcomingEvents, yearsSince, daysBetween as dBetween, addDays as addDaysToday } from '../lib/calendar';
 import { waterPlant } from '../actions';
 import { Droplets, Sprout } from 'lucide-react';
 
@@ -56,7 +56,7 @@ function emojiFor(h) {
 }
 
 export default function Today() {
-  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants, allEvents, trips, bills, household } = useApp();
+  const { me, partner, members, chores, items, stores, mealPlan, debts, ideas, togetherCats, uid, ctx, memberMap, schedules, plants, allEvents, trips, bills, household, todos } = useApp();
   const toast = useToast();
   const now = new Date();
   const today = todayStr();
@@ -108,23 +108,39 @@ export default function Today() {
     toast(`${c.task} done`, { action: { label: 'Undo', onClick: () => restoreChore(ctx, { ...c, nextId }, chores) } });
   };
 
+  const todayList = [
+    ...eventsOn(allEvents, today).map((e) => ({ id: e.id, title: e.title, icon: e.icon || kindOf(e.kind, household?.eventKinds || []).icon, time: e.allDay ? null : e.time })),
+    ...(todos || []).filter((t) => !t.done && !t.shared && t.dueDate === today).map((t) => ({ id: `t${t.id}`, title: t.title, icon: '☑️', time: null })),
+  ];
   const summary = [];
   if (mineCount) summary.push(mineCount === 1 ? '1 chore for you today' : `${mineCount} chores for you today`);
   if (pending.length) summary.push(pending.length === 1 ? '1 thing to buy' : `${pending.length} things to buy`);
 
   return (
     <div className="screen today">
-      <section className="hero">
+      <section className="hero compact">
         <div className="hero-top">
           <span className="hero-emoji">{emojiFor(hour)}</span>
-          <div>
+          <div className="grow">
             <h2>
               {greeting(hour)}, {me?.name}
             </h2>
             <p className="hero-date">{longDate}</p>
           </div>
         </div>
-        <p className="hero-summary">{summary.length ? summary.join(' · ') : 'Nothing pressing today. Enjoy it! ✨'}</p>
+        {todayList.length > 0 && (
+          <ul className="hero-today" onClick={() => go('calendar')}>
+            {todayList.slice(0, 4).map((x) => (
+              <li key={x.id}>
+                <span className="hero-time">{x.time || '·'}</span>
+                <span>{x.icon}</span>
+                <span className="grow hero-title">{x.title}</span>
+              </li>
+            ))}
+            {todayList.length > 4 && <li className="hero-more">{__tt('+{0} more', [todayList.length - 4])}</li>}
+          </ul>
+        )}
+        <p className="hero-summary">{summary.length ? summary.join(' · ') : todayList.length ? '' : 'Nothing pressing today. Enjoy it! ✨'}</p>
       </section>
 
       {(() => {
@@ -201,7 +217,7 @@ export default function Today() {
       </section>
 
       {(() => {
-        const ups = upcomingEvents(allEvents, today, 7).slice(0, 5);
+        const ups = upcomingEvents(allEvents, today, 7).filter((x) => x.inDays > 0).slice(0, 5);
         const nextTrip = trips.filter((t) => t.from && (t.to || t.from) >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
         const tripIn = nextTrip ? dBetween(today, nextTrip.from) : null;
         const dueBills = bills.filter((b) => billVisible(b, today) && b.due && dBetween(today, b.due) <= 3).sort((a, b) => a.due.localeCompare(b.due));

@@ -88,6 +88,30 @@ export default function Plants() {
           <h3 className={`section-title plants-${g.id}`}>
             {__t(g.title)} <span className="count">{g.list.length}</span>
           </h3>
+          {g.id === 'ok' ? (
+            <ul className="list plant-compact">
+              {g.list.map(({ p, st }) => (
+                <li key={p.id} className="row" onClick={() => setOpen(p.id)}>
+                  <span className="plant-icon small">{p.icon || '🪴'}</span>
+                  <div className="row-main">
+                    <div className="row-title">{p.name}</div>
+                    <div className="row-meta">{whenText(st, today)}</div>
+                  </div>
+                  <button
+                    className="icon-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      water(p);
+                    }}
+                    aria-label={__t('Watered')}
+                    title={__t('Watered')}
+                  >
+                    <Droplets size={18} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
           <ul className="plant-list">
             {g.list.map(({ p, st }) => (
               <li key={p.id} className={`plant-card card state-${st.state}`}>
@@ -136,6 +160,7 @@ export default function Plants() {
               </li>
             ))}
           </ul>
+          )}
         </section>
       ))}
 

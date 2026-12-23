@@ -11,8 +11,8 @@ import { addDays, LOCALE, parseDateStr, todayStr, toDateStr, toJsDate } from '..
 import { formatAmount, formatQty, matches, normalize, parseQuickAdd, scaleIngredients, splitScaledText, UNIT_SUGGESTIONS } from '../lib/format';
 
 const SLOTS = [
-  { id: 'lunch', label: 'Lunch', Icon: Soup },
-  { id: 'dinner', label: 'Dinner', Icon: Moon },
+  { id: 'lunch', label: 'Lunch', short: 'Noon', Icon: Soup },
+  { id: 'dinner', label: 'Dinner', short: 'Evening', Icon: Moon },
 ];
 const dayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 const shortFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
@@ -194,7 +194,7 @@ function WeekPlan() {
           <div key={d} className={`day-card ${d === today ? 'today' : ''} ${d < today ? 'past' : ''}`}>
             <div className="day-name">{d === today ? 'Today' : dayFmt.format(parseDateStr(d))}</div>
             <div className="slots">
-              {SLOTS.map(({ id, label, Icon }) => {
+              {SLOTS.map(({ id, short, Icon }) => {
                 const m = planMap[d]?.[id];
                 return (
                   <button key={id} className={`slot ${m ? 'filled' : ''}`} onClick={() => setPick({ date: d, slot: id })}>
@@ -206,7 +206,7 @@ function WeekPlan() {
                         ))}
                       </span>
                     ) : (
-                      <span>{m ? m.title : label}</span>
+                      <span>{m ? m.title : __t(short)}</span>
                     )}
                   </button>
                 );

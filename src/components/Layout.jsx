@@ -46,13 +46,13 @@ export const ROUTES = {
   chores: { title: 'Chores', icon: ClipboardList },
   meals: { title: 'Meals', icon: UtensilsCrossed },
   plants: { title: 'Plants', icon: Sprout },
-  bills: { title: 'Bills', icon: Receipt },
+  bills: { title: 'Bills', short: __t('Payments'), icon: Receipt },
   calendar: { title: 'Calendar', icon: CalendarDays },
   trips: { title: 'Trips', icon: Plane },
   watch: { title: 'Watchlist', icon: Tv },
-  together: { title: 'Ideas & places', icon: Heart },
+  together: { title: 'Ideas & places', short: __t('Ideas'), icon: Heart },
   wheel: { title: 'Wheel', icon: Dices },
-  owed: { title: 'Owed', icon: HandCoins },
+  owed: { title: 'Owed', short: __t('Debts'), icon: HandCoins },
   athens: { title: 'Athens', icon: Ticket },
   mylist: { title: 'My List', icon: ListTodo },
   schedule: { title: 'Schedule', icon: CalendarClock },
@@ -268,7 +268,7 @@ export function Shell({ route, go, children, onSearch, onAdd }) {
             return (
               <button key={r} className={route === r ? 'active' : ''} onClick={() => go(r)} aria-current={route === r ? 'page' : undefined}>
                 <Icon size={15} />
-                <span>{ROUTES[r].title}</span>
+                <span>{ROUTES[r].short || ROUTES[r].title}</span>
                 {badges[r] > 0 && <span className={`sub-badge ${r === 'chores' && overdue ? 'danger' : ''}`}>{badges[r]}</span>}
               </button>
             );

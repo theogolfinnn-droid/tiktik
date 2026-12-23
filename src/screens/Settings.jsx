@@ -1,11 +1,11 @@
 import { ROOT } from '../root';
 import { useEffect, useState } from 'react';
-import { Bell, CloudOff, Copy, LogOut, Moon, RefreshCw, Share2, Smartphone, UserRound, Users, Check } from 'lucide-react';
+import { Bell, ChevronRight, CloudOff, Copy, LogOut, Moon, RefreshCw, Share2, Smartphone, UserRound, Users, Check } from 'lucide-react';
 import { sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useApp } from '../store';
-import { Avatar, Segmented, Toggle, useConfirm, useToast } from '../components/ui';
+import { Avatar, Segmented, Sheet, Toggle, useConfirm, useToast } from '../components/ui';
 import { DEFAULT_NOTIFICATIONS, updateHouseholdName, updateMemberInfo, updateNotificationPrefs } from '../actions';
 import { currentSubscription, disablePush, enablePush, isIOS, isStandalone, pushSupport } from '../lib/push';
 import { formatDateTime } from '../lib/dates';
@@ -16,6 +16,7 @@ import { lang, setLang } from '../i18n';
 const COLORS = ['#6366f1', '#f97316', '#0ea5e9', '#ec4899', '#10b981', '#8b5cf6', '#ef4444', '#eab308'];
 
 export default function Settings() {
+  const [appsOpen, setAppsOpen] = useState(false);
   const { me, partner, household, authUser, userDoc, ctx, syncInfo } = useApp();
   const toast = useToast();
   const confirm = useConfirm();
@@ -138,10 +139,16 @@ export default function Settings() {
         </div>
       </section>
 
-      <section className="card">
-        <h3>
-          <Smartphone size={18} /> Separate apps
-        </h3>
+      <button className="card settings-link" onClick={() => setAppsOpen(true)}>
+        <Smartphone size={18} />
+        <span className="grow">
+          <strong>{__t('Separate apps')}</strong>
+          <span className="muted small">{__t('Put any part of TikTik on your phone as its own app')}</span>
+        </span>
+        <ChevronRight size={18} />
+      </button>
+      {appsOpen && (
+      <Sheet open onClose={() => setAppsOpen(false)} title={__t('Separate apps')}>
         <p className="muted small">Each part of TikTik can sit on your phone as its own app with its own icon. Open one and add it to the home screen. Everything stays in sync with the full app.</p>
         {[
           ['section', __t('Whole sections')],
@@ -162,7 +169,8 @@ export default function Settings() {
           </div>
         ))}
         <p className="muted small">{isIOS() ? __t('iPhone: tap the app → it opens in Safari → Share ⬆️ → Add to Home Screen (keep «Open as Web App» on). Then open it from the new icon and sign in once.') : __t('Android: tap the app → it opens in Chrome → menu ⋮ → Install app (or the Install button). Then open it from the new icon.')}</p>
-      </section>
+      </Sheet>
+      )}
 
       <section className="card">
         <h3>

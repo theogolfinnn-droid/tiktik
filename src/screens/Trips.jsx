@@ -276,6 +276,7 @@ function tripDays(trip) {
 
 function PlanTab({ trip, items, open }) {
   const { ctx } = useApp();
+  const [adding, setAdding] = useState(null);
   const days = tripDays(trip);
   const plans = items.filter((i) => i.kind === 'plan');
   const bookings = items.filter((i) => i.kind === 'booking');
@@ -295,7 +296,12 @@ function PlanTab({ trip, items, open }) {
               <strong>
                 {__tt('Day {0}', [i + 1])} · {dShort(d)}
               </strong>
-              {stay && <span className="muted small">🏨 {stay.title}</span>}
+              {stay && <span className="muted small plan-stay">🏨 {stay.title}</span>}
+              {adding !== d && (
+                <button type="button" className="plan-add" onClick={() => setAdding(d)} aria-label={__t('Add to this day…')}>
+                  <Plus size={16} />
+                </button>
+              )}
             </div>
             {dayItems.length > 0 && (
               <ul className="plan-items">
@@ -311,7 +317,7 @@ function PlanTab({ trip, items, open }) {
                 ))}
               </ul>
             )}
-            <QuickAdd placeholder={__t('Add to this day…')} withTime onAdd={(title, time) => addTripItem(ctx, trip.id, 'plan', { title, time: time || null, date: d, done: false })} />
+            {adding === d && <QuickAdd autoFocus placeholder={__t('Add to this day…')} withTime onAdd={(title, time) => addTripItem(ctx, trip.id, 'plan', { title, time: time || null, date: d, done: false })} />}
           </section>
         );
       })}
@@ -319,7 +325,7 @@ function PlanTab({ trip, items, open }) {
   );
 }
 
-function QuickAdd({ placeholder, onAdd, withTime }) {
+function QuickAdd({ placeholder, onAdd, withTime, autoFocus }) {
   const [text, setText] = useState('');
   const [time, setTime] = useState('');
   const submit = (e) => {
@@ -332,7 +338,7 @@ function QuickAdd({ placeholder, onAdd, withTime }) {
   return (
     <form className="trip-quick" onSubmit={submit}>
       {withTime && <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" />}
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} enterKeyHint="done" aria-label={placeholder} />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} enterKeyHint="done" aria-label={placeholder} autoFocus={autoFocus} />
       <button className="quick-btn primary" disabled={!text.trim()} aria-label="Add">
         <Plus size={18} />
       </button>

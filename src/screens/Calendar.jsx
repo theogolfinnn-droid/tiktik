@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Bell, ChevronLeft, ChevronRight, Loader2, Lock, MapPin, Paperclip, Plus, Repeat, Trash2, Users } from 'lucide-react';
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, ListFilter, Loader2, Lock, MapPin, Paperclip, Plus, Repeat, Trash2, Users } from 'lucide-react';
 import { useApp } from '../store';
 import { addEvent, addEventFile, deleteEvent, deleteEventFile, saveEventKinds, skipEventDate, updateEvent } from '../actions';
 import { Attachments, prepareFile } from '../components/Attachments';
@@ -52,7 +52,11 @@ export default function Calendar() {
   const [view, setView] = useState(() => readJSON(VIEW_KEY, 'month'));
   const [layers, setLayers] = useState(() => ({ trips: true, chores: true, bills: true, todos: true, ...readJSON(LAYER_KEY, {}) }));
   const [sheet, setSheet] = useState(null);
+  const [showLayers, setShowLayers] = useState(false);
   const itemsOn = useCalendarItems();
+  const hiddenLayers = ['trips', 'bills', 'chores', 'todos'].filter((k) => !layers[k]).length;
+  const weekStart = addDays(selected, -((new Date(`${selected}T12:00:00`).getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   const setV = (v) => {
     setView(v);
@@ -71,6 +75,12 @@ export default function Calendar() {
   const cells = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
   const rows = cells[35].slice(0, 7) === cursor ? 6 : 5;
   const shift = (n) => {
+    if (view === 'week') {
+      const d = addDays(selected, n * 7);
+      setSelected(d);
+      setCursor(d.slice(0, 7));
+      return;
+    }
     const d = new Date(y, m - 1 + n, 1);
     setCursor(isoDate(d).slice(0, 7));
   };
@@ -97,7 +107,7 @@ export default function Calendar() {
           <ChevronLeft size={20} />
         </button>
         <h2>
-          {MONTHS[m - 1]} {y}
+          {view === 'week' ? weekLabel(weekDays[0], weekDays[6]) : `${MONTHS[m - 1]} ${y}`}
         </h2>
         <button className="icon-btn" onClick={() => shift(1)} aria-label="Next month">
           <ChevronRight size={20} />
@@ -105,16 +115,21 @@ export default function Calendar() {
         <button className="btn small" onClick={goToday}>
           Today
         </button>
+        <button className={`icon-btn cal-filter ${showLayers ? 'on' : ''}`} onClick={() => setShowLayers((x) => !x)} aria-label="What to show" title="What to show">
+          <ListFilter size={19} />
+          {hiddenLayers > 0 && <span className="cal-filter-dot" />}
+        </button>
       </div>
       <Segmented
         options={[
           { id: 'month', label: 'Month' },
+          { id: 'week', label: 'Week' },
           { id: 'agenda', label: 'List' },
         ]}
         value={view}
         onChange={setV}
       />
-      <div className="cal-layers">
+      {showLayers && <div className="cal-layers">
         {[
           ['trips', '✈️', 'Trips'],
           ['bills', '💶', 'Bills'],
@@ -125,7 +140,7 @@ export default function Calendar() {
             {icon} {__t(label)}
           </button>
         ))}
-      </div>
+      </div>}
 
       {view === 'month' && (
         <>
@@ -141,13 +156,11 @@ export default function Calendar() {
               return (
                 <button key={d} className={`cal-cell ${out ? 'out' : ''} ${d === today ? 'today' : ''} ${d === selected ? 'sel' : ''}`} onClick={() => setSelected(d)} onDoubleClick={() => setSheet({ date: d })}>
                   <span className="cal-num">{Number(d.slice(8))}</span>
-                  <span className="cal-items">
-                    {items.slice(0, 3).map((it) => (
-                      <span key={it.id} className="cal-pill" style={{ '--c': it.color }}>
-                        {it.icon} {it.title}
-                      </span>
+                  <span className="cal-dots">
+                    {items.slice(0, 4).map((it) => (
+                      <span key={it.id} className="cal-dot" style={{ '--c': it.color }} />
                     ))}
-                    {items.length > 3 && <span className="cal-more">+{items.length - 3}</span>}
+                    {items.length > 4 && <span className="cal-more">+{items.length - 4}</span>}
                   </span>
                 </button>
               );
@@ -168,6 +181,30 @@ export default function Calendar() {
             )}
           </section>
         </>
+      )}
+
+      {view === 'week' && (
+        <div className="cal-week">
+          {weekDays.map((d) => {
+            const items = itemsOn(d);
+            return (
+              <section key={d} className={`cal-week-day ${d === today ? 'today' : ''}`}>
+                <h3 className="section-title" onClick={() => setSheet({ date: d })}>
+                  {d === today ? `${__t('Today')} · ` : ''}
+                  {longDay(d)}
+                  <Plus size={15} className="cal-week-add" />
+                </h3>
+                {items.length > 0 && (
+                  <ul className="cal-list">
+                    {items.map((it) => (
+                      <CalRow key={it.id} it={it} onClick={() => open(it, d)} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
       )}
 
       {view === 'agenda' && (
@@ -198,6 +235,11 @@ export default function Calendar() {
       {sheet && <EventSheet ev={sheet.ev} date={sheet.date} onClose={() => setSheet(null)} />}
     </div>
   );
+}
+
+const sfmt = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('el-GR', { day: 'numeric', month: 'short' });
+function weekLabel(a, b) {
+  return `${sfmt(a)} – ${sfmt(b)}`;
 }
 
 function CalRow({ it, onClick }) {
@@ -241,6 +283,7 @@ export function EventSheet({ ev, date, preset, onClose }) {
   const [reading, setReading] = useState(false);
   const fileInput = useRef(null);
   const files = [...saved.filter((f) => !removed.includes(f.id)), ...pending];
+  const [more, setMore] = useState(() => !!ev && !!(ev.notes || ev.endDate || (ev.repeat && ev.repeat !== 'none')));
   const addFiles = async (list) => {
     setReading(true);
     const ready = [];
@@ -285,6 +328,13 @@ export function EventSheet({ ev, date, preset, onClose }) {
   const toggleRem = (min) => setVals((p) => ({ ...p, reminders: p.reminders.includes(min) ? p.reminders.filter((x) => x !== min) : [...p.reminders, min] }));
   const remOptions = v.allDay ? [{ min: 0, el: 'Το πρωί (09:00)' }, ...REMINDERS.filter((r) => r.min >= 1440)] : REMINDERS;
   const valid = v.title.trim() && v.date;
+  const moreSummary = [
+    v.reminders.length ? `🔔 ${v.reminders.map((n) => remOptions.find((r) => r.min === n)?.el || reminderText(n)).join(', ')}` : '🔕',
+    v.private ? '🔒' : '👥',
+    v.repeat && v.repeat !== 'none' ? `🔁 ${REPEATS.find((r) => r.id === v.repeat)?.el || ''}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const save = () => {
     if (!valid) return;
     const kept = saved.filter((f) => !removed.includes(f.id));
@@ -381,6 +431,21 @@ export function EventSheet({ ev, date, preset, onClose }) {
             </>
           )}
         </div>
+        <Field label="Place">
+          <input value={v.location || ''} onChange={set('location')} placeholder="Optional" />
+        </Field>
+        {v.link && (
+          <a className="btn small" href={v.link} target="_blank" rel="noopener noreferrer">
+            🔗 {__t('Open link')}
+          </a>
+        )}
+        <button type="button" className="more-toggle" onClick={() => setMore((x) => !x)} aria-expanded={more}>
+          <span>{more ? __t('Fewer options') : __t('More options')}</span>
+          <span className="muted small">{moreSummary}</span>
+          <ChevronDown size={18} className={more ? 'flip' : ''} />
+        </button>
+        {more && (
+          <>
         <Field label="Ends on (for events lasting several days)">
           <input type="date" value={v.endDate || ''} min={v.date} onChange={set('endDate')} />
         </Field>
@@ -442,16 +507,10 @@ export function EventSheet({ ev, date, preset, onClose }) {
             />
           </div>
         )}
-        <Field label="Place">
-          <input value={v.location || ''} onChange={set('location')} placeholder="Optional" />
-        </Field>
         <Field label="Notes">
           <textarea rows={2} value={v.notes || ''} onChange={set('notes')} />
         </Field>
-        {v.link && (
-          <a className="btn small" href={v.link} target="_blank" rel="noopener noreferrer">
-            🔗 {__t('Open link')}
-          </a>
+          </>
         )}
         <div className="field">
           <span className="field-label">{__t('Tickets & files')}</span>
