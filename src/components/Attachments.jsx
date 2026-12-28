@@ -1,4 +1,5 @@
-import { FileText, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { FileText, Loader2, Paperclip, X } from 'lucide-react';
 
 function loadImage(file) {
   return new Promise((res, rej) => {
@@ -77,4 +78,46 @@ export function Attachments({ files, onRemove }) {
       ))}
     </div>
   );
+}
+
+export function useAttachments(saved) {
+  const [removed, setRemoved] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [reading, setReading] = useState(false);
+  const input = useRef(null);
+  const files = [...saved.filter((f) => !removed.includes(f.id)), ...pending];
+  const add = async (list) => {
+    setReading(true);
+    const ready = [];
+    for (const f of [...list].filter((x) => /^image\//.test(x.type) || x.type === 'application/pdf').slice(0, 6)) {
+      try {
+        const p = await prepareFile(f);
+        if (p.keep) ready.push({ id: `p${Date.now()}${ready.length}`, name: p.name, mime: p.mime, data: p.keep, thumb: p.thumb || null, _new: true });
+      } catch {}
+    }
+    setPending((x) => [...x, ...ready]);
+    setReading(false);
+  };
+  const remove = (f) => (f._new ? setPending((x) => x.filter((y) => y.id !== f.id)) : setRemoved((x) => [...x, f.id]));
+  const field = (
+    <div className="field">
+      <span className="field-label">{__t('Tickets & files')}</span>
+      <Attachments files={files} onRemove={remove} />
+      <button type="button" className="btn small" onClick={() => input.current?.click()} disabled={reading}>
+        {reading ? <Loader2 size={15} className="spin" /> : <Paperclip size={15} />} {__t('Add screenshot or file')}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        hidden
+        onChange={(e) => {
+          add(e.target.files || []);
+          e.target.value = '';
+        }}
+      />
+    </div>
+  );
+  return { pending, removedFiles: saved.filter((f) => removed.includes(f.id)), field };
 }

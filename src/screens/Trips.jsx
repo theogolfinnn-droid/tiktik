@@ -7,7 +7,7 @@ import { todayStr } from '../lib/dates';
 import { addDays, daysBetween } from '../lib/calendar';
 import { BOOKING_TYPES } from '../lib/trips';
 import TripImport, { takeSharedFiles } from './TripImport';
-import { Attachments } from '../components/Attachments';
+import { useAttachments } from '../components/Attachments';
 
 const SEL_KEY = 'tiktik-trip';
 const TAB_KEY = 'tiktik-trip-tab';
@@ -347,6 +347,8 @@ function QuickAdd({ placeholder, onAdd, withTime, autoFocus }) {
 }
 
 function BookingTab({ list, open, onImport }) {
+  const { tripItems } = useApp();
+  const clipped = new Set(tripItems.filter((f) => f.kind === 'file').map((f) => f.itemId));
   const sorted = [...list].sort((a, b) => `${a.date || '9'}${a.time || ''}`.localeCompare(`${b.date || '9'}${b.time || ''}`));
   const total = list.reduce((s, b) => s + (Number(b.cost) || 0), 0);
   return (
@@ -357,7 +359,10 @@ function BookingTab({ list, open, onImport }) {
           <li key={b.id} className="card trip-row" onClick={() => open({ item: b, kind: 'booking' })}>
             <span className="trip-row-icon">{btype(b.type).icon}</span>
             <span className="grow">
-              <strong>{b.title}</strong>
+              <strong>
+                {b.title}
+                {clipped.has(b.id) && ' 📎'}
+              </strong>
               <span className="muted small">
                 {[b.date && `${dShort(b.date)}${b.time ? ` ${b.time}` : ''}`, b.endDate && `→ ${dShort(b.endDate)}`, b.ref && `#${b.ref}`, b.cost && euro(b.cost)].filter(Boolean).join(' · ')}
               </span>
@@ -583,6 +588,8 @@ function ItemSheet({ trip, item, kind, onClose }) {
   const isNew = !item;
   const fields = ITEM_FIELDS[kind] || [];
   const mainKey = fields[0][0];
+  const attached = item ? tripItems.filter((f) => f.kind === 'file' && f.itemId === item.id) : [];
+  const att = useAttachments(attached);
   const save = () => {
     if (!String(v[mainKey] || '').trim()) return;
     const data = Object.fromEntries(
@@ -590,11 +597,11 @@ function ItemSheet({ trip, item, kind, onClose }) {
         .filter(([k]) => !k.startsWith('_') && !['id', 'tripId', 'kind', 'createdAt', 'createdBy'].includes(k))
         .map(([k, x]) => [k, (k === 'cost' || k === 'amount') && x !== '' && x != null ? Number(String(x).replace(',', '.')) || 0 : x === '' ? null : x])
     );
-    if (isNew) addTripItem(ctx, trip.id, kind, data);
-    else updateTripItem(ctx, item, data);
+    const itemId = isNew ? addTripItem(ctx, trip.id, kind, data) : (updateTripItem(ctx, item, data), item.id);
+    att.removedFiles.forEach((f) => deleteTripItem(ctx, f));
+    att.pending.forEach((f) => addTripItem(ctx, trip.id, 'file', { itemId, name: f.name, mime: f.mime, data: f.data, thumb: f.thumb }));
     onClose();
   };
-  const attached = item ? tripItems.filter((f) => f.kind === 'file' && f.itemId === item.id) : [];
   const remove = () => {
     deleteTripItem(ctx, item);
     attached.forEach((f) => deleteTripItem(ctx, f));
@@ -637,7 +644,7 @@ function ItemSheet({ trip, item, kind, onClose }) {
             <input type={type === 'decimal' ? 'text' : type || 'text'} inputMode={type === 'decimal' ? 'decimal' : undefined} value={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
           </Field>
         ))}
-        {kind === 'booking' && <Attachments files={attached} />}
+        {kind === 'booking' && att.field}
         {kind === 'expense' && (
           <div className="event-row">
             <Field label="Paid by">
