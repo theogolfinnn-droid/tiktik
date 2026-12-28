@@ -31,6 +31,12 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const opts = event.oldSubscription?.options;
+  if (!opts) return;
+  event.waitUntil(self.registration.pushManager.subscribe(opts).catch(() => {}));
+});
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {

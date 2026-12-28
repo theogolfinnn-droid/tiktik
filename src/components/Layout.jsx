@@ -1,5 +1,6 @@
 import { ROOT } from '../root';
 import { useEffect, useState } from 'react';
+import { healPush } from '../lib/push';
 import {
   Activity,
   BarChart3,
@@ -349,6 +350,15 @@ export function Shell({ route, go, children, onSearch, onAdd }) {
 }
 
 function AppShell({ route, go, onSearch, onAdd, badges, overdue, drawer, setDrawer, children }) {
+  const { uid: healUid } = useApp();
+  useEffect(() => {
+    if (!healUid) return;
+    const run = () => healPush(healUid);
+    run();
+    const onVis = () => document.visibilityState === 'visible' && run();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [healUid]);
   const A = APPS[APP_MODE];
   const inApp = A.routes.includes(route);
   return (

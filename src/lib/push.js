@@ -21,7 +21,7 @@ function urlBase64ToUint8Array(base64) {
 
 export async function currentSubscription() {
   if (!('serviceWorker' in navigator)) return null;
-  const reg = await navigator.serviceWorker.getRegistration();
+  const reg = (await navigator.serviceWorker.getRegistration()) || (await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 3000))]));
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
@@ -31,6 +31,31 @@ async function publicKey() {
   const key = snap.exists() ? snap.data().publicKey : null;
   if (!key) throw new Error('Reminders are not set up on the server yet. Try again later.');
   return key;
+}
+
+const OFF_KEY = 'tiktik-push-off';
+const SYNC_KEY = 'tiktik-push-synced';
+
+export async function healPush(uid) {
+  try {
+    if (!uid || !pushSupport().ok || Notification.permission !== 'granted') return null;
+    if (localStorage.getItem(OFF_KEY) === '1') return null;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    let fresh = false;
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(await publicKey()) });
+      fresh = true;
+    }
+    const mark = `${uid}|${sub.endpoint}|${new Date().toISOString().slice(0, 10)}`;
+    if (fresh || localStorage.getItem(SYNC_KEY) !== mark) {
+      await savePushSubscription(uid, sub);
+      localStorage.setItem(SYNC_KEY, mark);
+    }
+    return sub;
+  } catch {
+    return null;
+  }
 }
 
 export async function enablePush(uid) {
@@ -43,10 +68,12 @@ export async function enablePush(uid) {
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
   }
   await savePushSubscription(uid, sub);
+  localStorage.removeItem(OFF_KEY);
   return sub;
 }
 
 export async function disablePush(uid) {
+  localStorage.setItem(OFF_KEY, '1');
   const sub = await currentSubscription();
   if (!sub) return;
   await removePushSubscription(uid, sub).catch(() => {});

@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { Bell, ChevronRight, CloudOff, Copy, LogOut, Moon, RefreshCw, Share2, Smartphone, UserRound, Users, Check } from 'lucide-react';
 import { sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useApp } from '../store';
 import { Avatar, Segmented, Sheet, Toggle, useConfirm, useToast } from '../components/ui';
 import { DEFAULT_NOTIFICATIONS, updateHouseholdName, updateMemberInfo, updateNotificationPrefs } from '../actions';
-import { currentSubscription, disablePush, enablePush, isIOS, isStandalone, pushSupport } from '../lib/push';
+import { currentSubscription, disablePush, enablePush, healPush, isIOS, isStandalone, pushSupport } from '../lib/push';
 import { formatDateTime } from '../lib/dates';
 import { useTheme } from '../theme';
 import { APPS } from '../components/Layout';
@@ -28,9 +28,21 @@ export default function Settings() {
   const prefs = { ...DEFAULT_NOTIFICATIONS, ...(userDoc?.notifications || {}) };
   const support = pushSupport();
 
+  const [serverDevices, setServerDevices] = useState(null);
   useEffect(() => {
-    currentSubscription().then((s) => setSubscribed(!!s)).catch(() => {});
+    healPush(ctx.uid)
+      .then(() => currentSubscription())
+      .then((s) => setSubscribed(!!s))
+      .catch(() => {});
   }, []);
+  useEffect(() => {
+    if (!ctx.uid) return;
+    return onSnapshot(
+      collection(db, 'users', ctx.uid, 'pushSubscriptions'),
+      (snap) => setServerDevices(snap.size),
+      () => {}
+    );
+  }, [ctx.uid]);
 
   const setPref = (k) => (val) => updateNotificationPrefs(ctx.uid, { ...prefs, [k]: val });
 
@@ -182,6 +194,9 @@ export default function Settings() {
           </button>
         ) : (
           <p className="notice">{support.reason}</p>
+        )}
+        {serverDevices != null && (
+          <p className="muted small">{serverDevices === 1 ? __t('Reminders are sent to 1 of your devices.') : __tt('Reminders are sent to {0} of your devices.', [serverDevices])}</p>
         )}
         <PushTest subscribed={subscribed} />
         <Toggle label="Reminders" hint="Master switch for all reminders" checked={prefs.enabled} onChange={setPref('enabled')} />

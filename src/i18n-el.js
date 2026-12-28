@@ -497,6 +497,8 @@ export default {
   'One last step: set up your home.': 'Ένα τελευταίο βήμα: φτιάξε το σπίτι σας.',
   Food: 'Τρόφιμα',
   serving: 'μερίδα',
+  'Reminders are sent to 1 of your devices.': 'Οι υπενθυμίσεις στέλνονται σε 1 συσκευή σου.',
+  'Reminders are sent to {0} of your devices.': 'Οι υπενθυμίσεις στέλνονται σε {0} συσκευές σου.',
   'Payments': 'Πληρωμές',
   'Debts': 'Χρέη',
   '+{0} more': '+{0} ακόμα',
